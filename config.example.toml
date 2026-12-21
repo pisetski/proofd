@@ -6,10 +6,10 @@
 # "claude" | "opencode" | "openai-compat"
 provider = "claude"
 
-# claude: an alias like "haiku" or "sonnet", or a full model id. Default "haiku".
+# claude: an alias like "haiku" or "sonnet", or a full model id. Default "sonnet".
 # opencode: provider/model form. Default "opencode/deepseek-v4.1-flash-free".
 # openai-compat: required; the id your server lists, e.g. "qwen/qwen3-4b-2507".
-# model = "haiku"
+# model = "sonnet"
 
 # Path to the provider CLI. Needed only if it is outside PATH, Homebrew,
 # ~/.local/bin, ~/.cargo/bin, ~/.opencode/bin, ~/.bun/bin, ~/.npm-global/bin,
@@ -27,4 +27,4 @@ provider = "claude"
 timeout_secs = 25
 
 # Longer selections are refused.
-max_input_chars = 12000
+max_input_chars = 8000

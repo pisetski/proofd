@@ -26,7 +26,7 @@ impl ProviderKind {
 
     fn default_model(self) -> Option<&'static str> {
         match self {
-            Self::Claude => Some("haiku"),
+            Self::Claude => Some("sonnet"),
             Self::Opencode => Some("opencode/deepseek-v4.1-flash-free"),
             Self::OpenAICompat => None,
         }
@@ -42,7 +42,7 @@ impl std::fmt::Display for ProviderKind {
 const CONFIG_FILE: &str = "config.toml";
 const DEFAULT_TIMEOUT_SECS: u64 = 25;
 const MAX_TIMEOUT_SECS: u64 = 600;
-const DEFAULT_MAX_INPUT_CHARS: usize = 12_000;
+const DEFAULT_MAX_INPUT_CHARS: usize = 8_000;
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -184,13 +184,14 @@ mod tests {
         let cfg = load(Some(&missing)).unwrap();
         assert_eq!(cfg, Config::for_installed_clis(cli_installed));
         assert_eq!(cfg.timeout_secs, 25);
+        assert_eq!(cfg.max_input_chars, 8_000);
     }
 
     #[test]
     fn for_installed_clis_prefers_claude() {
         let cfg = Config::for_installed_clis(|_| true);
         assert_eq!(cfg.provider, ProviderKind::Claude);
-        assert_eq!(cfg.model, "haiku");
+        assert_eq!(cfg.model, "sonnet");
         assert_eq!(Config::for_installed_clis(|_| false), Config::default());
     }
 
@@ -246,7 +247,7 @@ max_input_chars = 2000
 
     #[test]
     fn model_defaults_to_the_providers_own() {
-        assert_eq!(parse_toml("", "p").unwrap().model, "haiku");
+        assert_eq!(parse_toml("", "p").unwrap().model, "sonnet");
         let cfg = parse_toml("provider = \"opencode\"\nmodel = \" \"", "p").unwrap();
         assert_eq!(cfg.model, "opencode/deepseek-v4.1-flash-free");
     }
