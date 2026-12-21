@@ -12,7 +12,7 @@ build:
 	cargo build --release
 
 install:
-	bash contrib/install.sh
+	bash contrib/install.sh --from-source
 
 # Config and logs stay; remove ~/.config/proofd and $(SERVICE_LOG) by hand if wanted.
 uninstall:
