@@ -1,5 +1,6 @@
 use crate::config::Config;
 use crate::fence::strip_wrapping_fence;
+use crate::line_breaks::{with_line_breaks_of, with_plain_line_breaks};
 use crate::prompt::ProofreadPrompt;
 use crate::providers::{Provider, ProviderError};
 use crate::revision_check::looks_like_revision_of;
@@ -39,16 +40,20 @@ pub async fn proofread_text<P: Provider>(
         ));
     }
 
-    let prompt = ProofreadPrompt::for_selection(selection);
+    // Models drop the rarer line breaks, like the U+2028 that Shift-Return types in Notes.
+    let text = with_plain_line_breaks(selection);
+    let prompt = ProofreadPrompt::for_selection(&text);
     let reply = complete_within(config.timeout(), provider, &prompt).await?;
-    let revision = strip_wrapping_fence(without_leading_think_block(&reply, selection), selection);
+    let reply = with_plain_line_breaks(&reply);
+    let revision = strip_wrapping_fence(without_leading_think_block(&reply, &text), &text).trim();
     if revision.is_empty() {
         return Err(ProofreadError::EmptyOutput);
     }
-    if !looks_like_revision_of(selection, revision) {
+    if !looks_like_revision_of(&text, revision) {
         return Err(ProofreadError::NotARevision);
     }
-    Ok(with_whitespace_edges_of(selection, revision))
+    let revision = with_line_breaks_of(selection.trim(), revision);
+    Ok(with_whitespace_edges_of(selection, &revision))
 }
 
 async fn complete_within<P: Provider>(
@@ -86,6 +91,17 @@ mod tests {
     impl Provider for EchoProvider {
         async fn complete(&self, _s: &str, _u: &str) -> Result<String, ProviderError> {
             Ok(self.0.clone())
+        }
+    }
+
+    struct ModelThatOnlyKeepsPlainLineBreaks;
+    impl Provider for ModelThatOnlyKeepsPlainLineBreaks {
+        async fn complete(&self, _s: &str, user: &str) -> Result<String, ProviderError> {
+            let (_, tagged) = user.split_once('\n').unwrap();
+            let (text, _) = tagged.rsplit_once('\n').unwrap();
+            Ok(text
+                .replace(['\r', '\u{b}', '\u{2028}', '\u{2029}'], " ")
+                .replace("helo", "hello"))
         }
     }
 
@@ -152,6 +168,31 @@ mod tests {
         assert_eq!(crlf.unwrap(), "hello\r\n");
         let nbsp = proofread_text("\u{a0}helo\u{3000}", &config, &provider).await;
         assert_eq!(nbsp.unwrap(), "\u{a0}hello\u{3000}");
+    }
+
+    #[tokio::test]
+    async fn keeps_every_kind_of_line_break_though_models_drop_the_rare_ones() {
+        let selection = "\r\nhelo\u{2028}one\u{2028}\u{2028}two\u{b}three\r\nfour\rfive\u{2029}six\nseven\u{2028}";
+        let revised = proofread_text(
+            selection,
+            &test_config(),
+            &ModelThatOnlyKeepsPlainLineBreaks,
+        )
+        .await
+        .unwrap();
+        assert_eq!(revised, selection.replace("helo", "hello"));
+    }
+
+    #[tokio::test]
+    async fn a_reply_that_joined_lines_keeps_its_own_breaks_and_the_selections_edges() {
+        let revised = proofread_text(
+            "helo\u{2028}there\n\nbye\r\n",
+            &test_config(),
+            &EchoProvider("hello there\n\nbye".into()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(revised, "hello there\n\nbye\r\n");
     }
 
     #[tokio::test]

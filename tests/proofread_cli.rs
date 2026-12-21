@@ -767,6 +767,14 @@ fn replies_that_are_not_a_revision_are_failures_with_nothing_printed() {
             "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.",
             "The quick brown",
         ),
+        (
+            "The migration is done and evrything works.\n\nWe still need to rotate the keys.\n\nDon't deploy yet.",
+            "The migration is done and everything works.\n\nWe still need to rotate the keys.",
+        ),
+        (
+            "The migration is done and evrything works, but we still need to rotate the old keys before Friday.",
+            "Here is the corrected text:\n\nThe migration is done and everything works, but we still need to rotate the old keys before Friday.",
+        ),
     ];
 
     for (selection, reply) in cases {

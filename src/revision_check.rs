@@ -1,13 +1,52 @@
 const MOST_CHANGED_FRACTION: f64 = 0.35;
+const MOST_LOST_FRACTION: f64 = 0.1;
 const EDITS_ALWAYS_ALLOWED: usize = 8;
+const ZERO_WIDTH: [char; 2] = ['\u{200b}', '\u{feff}'];
 
 pub fn looks_like_revision_of(selection: &str, revision: &str) -> bool {
-    let selection: Vec<char> = selection.trim().chars().collect();
-    let revision: Vec<char> = revision.trim().chars().collect();
+    if !has_the_layout_of(selection, revision) {
+        return false;
+    }
+    let selection = chars_with_single_spaces(selection);
+    let revision = chars_with_single_spaces(revision);
     let longest = selection.len().max(revision.len());
-    let allowed_edits = EDITS_ALWAYS_ALLOWED.max((longest as f64 * MOST_CHANGED_FRACTION) as usize);
-    selection.len().abs_diff(revision.len()) <= allowed_edits
+    let allowed_edits = edits_within(MOST_CHANGED_FRACTION, longest);
+    let allowed_loss = edits_within(MOST_LOST_FRACTION, selection.len());
+    selection.len().saturating_sub(revision.len()) <= allowed_loss
+        && revision.len().saturating_sub(selection.len()) <= allowed_edits
         && edit_distance(&selection, &revision) <= allowed_edits
+}
+
+fn chars_with_single_spaces(text: &str) -> Vec<char> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    words.join(" ").chars().collect()
+}
+
+fn edits_within(fraction: f64, chars: usize) -> usize {
+    EDITS_ALWAYS_ALLOWED.max((chars as f64 * fraction) as usize)
+}
+
+// Models join hard-wrapped lines, but a line they add is a preface or a comment.
+fn has_the_layout_of(selection: &str, revision: &str) -> bool {
+    let (selection_paragraphs, selection_lines) = paragraphs_and_lines(selection);
+    let (revision_paragraphs, revision_lines) = paragraphs_and_lines(revision);
+    revision_paragraphs == selection_paragraphs && revision_lines <= selection_lines
+}
+
+fn paragraphs_and_lines(text: &str) -> (usize, usize) {
+    let (mut paragraphs, mut lines) = (0, 0);
+    let mut after_blank_line = true;
+    for line in text.lines() {
+        let is_blank = line
+            .chars()
+            .all(|c| c.is_whitespace() || ZERO_WIDTH.contains(&c));
+        if !is_blank {
+            lines += 1;
+            paragraphs += usize::from(after_blank_line);
+        }
+        after_blank_line = is_blank;
+    }
+    (paragraphs, lines)
 }
 
 pub fn edit_distance(a: &[char], b: &[char]) -> usize {
@@ -99,12 +138,66 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_missing_more_than_a_third_of_the_selection_is_not_a_revision() {
+    fn a_reply_missing_more_than_a_tenth_of_the_selection_is_not_a_revision() {
         let selection = "The quick brown fox jumps over the lazy dog. ".repeat(20);
-        let two_thirds = &selection[..selection.len() * 2 / 3];
-        let three_fifths = &selection[..selection.len() * 3 / 5];
-        assert!(looks_like_revision_of(&selection, two_thirds));
-        assert!(!looks_like_revision_of(&selection, three_fifths));
+        let missing_a_twentieth = &selection[..selection.len() * 19 / 20];
+        let missing_a_seventh = &selection[..selection.len() * 6 / 7];
+        assert!(looks_like_revision_of(&selection, missing_a_twentieth));
+        assert!(!looks_like_revision_of(&selection, missing_a_seventh));
+    }
+
+    #[test]
+    fn adding_the_words_a_sentence_lacks_is_a_revision() {
+        assert!(looks_like_revision_of(
+            "I going store tomorrow buy milk",
+            "I am going to the store tomorrow to buy milk"
+        ));
+    }
+
+    #[test]
+    fn joining_hard_wrapped_lines_within_a_paragraph_is_still_a_revision() {
+        assert!(looks_like_revision_of(
+            "The importer have been running\nsince Monday without errors.\n \n- check teh parser\n- ask Dana",
+            "The importer has been running since Monday without errors.\n\n- check the parser\n- ask Dana"
+        ));
+    }
+
+    #[test]
+    fn a_reply_that_added_a_line_is_not_a_revision_even_without_a_blank_line() {
+        let body = "The quick brown fox jumps over the lazy dog. ".repeat(20);
+        assert!(!looks_like_revision_of(
+            &body,
+            &format!("Here is the corrected text:\n{body}")
+        ));
+    }
+
+    #[test]
+    fn a_reply_that_lost_or_gained_a_paragraph_is_not_a_revision() {
+        let body = "The quick brown fox jumps over the lazy dog. ".repeat(20);
+        let selection = format!("{body}\n\nShip it on Friday.");
+        let prefaced = format!("Here is the corrected text:\n\n{selection}");
+        assert!(looks_like_revision_of(&selection, &selection));
+        assert!(!looks_like_revision_of(&selection, &body));
+        assert!(!looks_like_revision_of(&selection, &prefaced));
+    }
+
+    #[test]
+    fn dropping_the_indentation_of_joined_lines_is_still_a_revision() {
+        let selection = "The importer have run\n                since Monday\n                without errors\n                or warnings.";
+        assert!(looks_like_revision_of(
+            selection,
+            "The importer has run since Monday without errors or warnings."
+        ));
+    }
+
+    #[test]
+    fn a_line_of_invisible_characters_is_blank() {
+        for invisible in ["\u{200b}", "\u{feff}", " \u{200b} "] {
+            assert!(looks_like_revision_of(
+                &format!("First paragraf.\n{invisible}\nSecond."),
+                "First paragraph.\n\nSecond."
+            ));
+        }
     }
 
     #[test]
