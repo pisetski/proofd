@@ -49,6 +49,11 @@ fn selection_leaves_out_what_the_app_added() {
 }
 
 #[test]
+fn service_host_leaves_the_selection_alone_unless_it_has_a_fix() {
+    compile_and_run_objc_test(&["Restyle.m", "Selection.m"], "service_host_test");
+}
+
+#[test]
 fn service_host_sources_compile_without_warnings() {
     let macos = macos_dir();
     let checked = Command::new("clang")

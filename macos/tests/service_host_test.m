@@ -1,0 +1,77 @@
+#pragma clang diagnostic ignored "-Wnullability-completeness"
+#define main serviceHostMain
+#include "../ServiceHost.m"
+#undef main
+
+static int failures = 0;
+
+static void expect(BOOL ok, NSString *what) {
+    if (ok) return;
+    failures++;
+    fprintf(stderr, "FAIL %s\n", what.UTF8String);
+}
+
+void serviceLog(NSString *format, ...) {
+}
+
+static NSString *shownOutcome;
+
+@implementation CursorBusyIndicator
+- (void)finishWithSuccess {
+    shownOutcome = @"checkmark";
+}
+- (void)finishWithNoChanges {
+    shownOutcome = @"no changes";
+}
+- (void)finishWithFailure:(NSString *)reason {
+    shownOutcome = reason;
+}
+@end
+
+static NSString *bundledProofdPath(void) {
+    return [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"proofd"];
+}
+
+static void installProofdRunning(NSString *command) {
+    NSString *script = [NSString stringWithFormat:@"#!/bin/sh\n%@\n", command];
+    [script writeToFile:bundledProofdPath() atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0755} ofItemAtPath:bundledProofdPath() error:nil];
+}
+
+static NSString *textLeftToPasteAfterProofreading(NSString *selection, NSString **error) {
+    shownOutcome = nil;
+    NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+    [pasteboard declareTypes:@[NSPasteboardTypeString] owner:nil];
+    [pasteboard setString:selection forType:NSPasteboardTypeString];
+    [[[ProofreadService alloc] init] proofreadService:pasteboard userData:@"" error:error];
+    NSString *left = [pasteboard stringForType:NSPasteboardTypeString];
+    [pasteboard releaseGlobally];
+    return left;
+}
+
+static void expectSelectionKept(NSString *selection, NSString *outcome) {
+    NSString *error = nil;
+    NSString *left = textLeftToPasteAfterProofreading(selection, &error);
+    expect(left == nil, [NSString stringWithFormat:@"%@: the app would paste \"%@\" over the selection", outcome, left]);
+    expect(error.length > 0, [NSString stringWithFormat:@"%@: no service error", outcome]);
+    expect([shownOutcome isEqualToString:outcome], [NSString stringWithFormat:@"%@: showed %@", outcome, shownOutcome]);
+}
+
+int main(void) {
+    @autoreleasepool {
+        installProofdRunning(@"sed s/helo/hello/");
+        NSString *error = nil;
+        NSString *left = textLeftToPasteAfterProofreading(@"helo there", &error);
+        expect([left isEqualToString:@"hello there"], [NSString stringWithFormat:@"a fix is pasted, got %@", left]);
+        expect(error == nil, @"a fix is not an error");
+        expect([shownOutcome isEqualToString:@"checkmark"], [NSString stringWithFormat:@"a fix shows a checkmark, got %@", shownOutcome]);
+
+        expectSelectionKept(@"nothing to fix", @"no changes");
+        expectSelectionKept([NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter], @"Contains an attachment");
+        installProofdRunning(@"cat >/dev/null; echo 'proofd: provider error: provider failed: boom' >&2; exit 1");
+        expectSelectionKept(@"helo there", @"Provider error");
+
+        if (failures == 0) printf("ok\n");
+        return failures == 0 ? 0 : 1;
+    }
+}

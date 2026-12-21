@@ -250,6 +250,12 @@ static void writeRevision(NSPasteboard *pasteboard, NSString *revised, NSAttribu
     [pasteboard setString:revised forType:NSPasteboardTypeString];
 }
 
+// Even after an error the app pastes back what is on the pasteboard: its own copy, without images and some styles.
+static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *reason) {
+    [pasteboard clearContents];
+    if (error) *error = reason;
+}
+
 @interface ProofreadService : NSObject
 - (void)proofreadService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error;
 @end
@@ -270,17 +276,23 @@ static void writeRevision(NSPasteboard *pasteboard, NSString *revised, NSAttribu
     if (selection.containsAttachment) {
         serviceLog(@"Selection contains an image or file; leaving it as is");
         [busyIndicator finishWithFailure:kAttachmentPillReason];
-        if (error) *error = @"Selection contains an image or file, which proofreading would remove";
+        keepSelection(pasteboard, error, @"Selection contains an image or file, which proofreading would remove");
         return;
     }
     ProofreadFailure *failure = nil;
     NSString *revised = revisedByBundledProofd(selection.text, &failure);
     if (!revised) {
         [busyIndicator finishWithFailure:failure.pillReason];
-        if (error) *error = failure.serviceError;
+        keepSelection(pasteboard, error, failure.serviceError);
         return;
     }
     serviceLog(@"Got result (%lu chars)", (unsigned long)revised.length);
+    if ([revised isEqualToString:selection.text]) {
+        serviceLog(@"Nothing to fix; leaving the selection as is");
+        [busyIndicator finishWithNoChanges];
+        keepSelection(pasteboard, error, @"Nothing to fix");
+        return;
+    }
     [busyIndicator finishWithSuccess];
 
     writeRevision(pasteboard, revised, selection.styledText);
