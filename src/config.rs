@@ -11,6 +11,8 @@ const TIMEOUT_SECS_LIMITS: RangeInclusive<u64> = 1..=600;
 const DEFAULT_MAX_INPUT_CHARS: usize = 8_000;
 // Checking a reply takes time quadratic in its length: seconds at the upper limit.
 const MAX_INPUT_CHARS_LIMITS: RangeInclusive<usize> = 1..=50_000;
+const DEFAULT_LOCAL_SERVER: &str = "http://localhost:1234/v1";
+const DEFAULT_LOCAL_MODEL: &str = "qwen/qwen3-4b-2507";
 const DEFAULT_CLAUDE_MODEL: &str = "sonnet";
 const DEFAULT_OPENCODE_MODEL: &str = "opencode/deepseek-v4.1-flash-free";
 
@@ -41,40 +43,24 @@ impl std::fmt::Display for ProviderConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self::with_default_limits(ProviderConfig::Claude {
-            model: DEFAULT_CLAUDE_MODEL.to_string(),
-            bin: None,
-        })
-    }
-}
-
-impl Config {
-    fn with_default_limits(provider: ProviderConfig) -> Self {
         Self {
-            provider,
+            provider: ProviderConfig::OpenAICompat {
+                model: DEFAULT_LOCAL_MODEL.to_string(),
+                base_url: DEFAULT_LOCAL_SERVER.to_string(),
+            },
             timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
             max_input_chars: DEFAULT_MAX_INPUT_CHARS,
         }
-    }
-
-    fn for_installed_clis(is_installed: impl Fn(&str) -> bool) -> Self {
-        if !is_installed("claude") && is_installed("opencode") {
-            return Self::with_default_limits(ProviderConfig::Opencode {
-                model: DEFAULT_OPENCODE_MODEL.to_string(),
-                bin: None,
-            });
-        }
-        Self::default()
     }
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 enum ProviderKind {
-    #[default]
     #[serde(rename = "claude")]
     Claude,
     #[serde(rename = "opencode")]
     Opencode,
+    #[default]
     #[serde(rename = "openai-compat")]
     OpenAICompat,
 }
@@ -145,9 +131,9 @@ impl TryFrom<ConfigFile> for ProviderConfig {
                 }
                 let base_url = base_url
                     .and_then(non_blank)
-                    .ok_or("`base_url` is required when provider = \"openai-compat\"")?;
+                    .unwrap_or_else(|| DEFAULT_LOCAL_SERVER.to_string());
                 Ok(Self::OpenAICompat {
-                    model: model.ok_or("`model` is required when provider = \"openai-compat\"")?,
+                    model: model.unwrap_or_else(|| DEFAULT_LOCAL_MODEL.to_string()),
                     base_url: base_url.trim_end_matches('/').to_string(),
                 })
             }
@@ -184,10 +170,6 @@ fn non_blank(value: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
 }
 
-fn cli_installed(name: &str) -> bool {
-    crate::providers::resolve_cli(None, name).is_ok()
-}
-
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("invalid config at {path}: {msg}")]
@@ -206,7 +188,7 @@ pub fn config_path() -> Option<PathBuf> {
 
 pub fn load(path: Option<&Path>) -> Result<Config, ConfigError> {
     let Some(path) = path.filter(|path| paths::is_present(path)) else {
-        return Ok(Config::for_installed_clis(cli_installed));
+        return Ok(Config::default());
     };
     let contents = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
         path: path.display().to_string(),
@@ -243,29 +225,25 @@ mod tests {
         }
     }
 
+    fn openai_compat(model: &str, base_url: &str) -> ProviderConfig {
+        ProviderConfig::OpenAICompat {
+            model: model.to_string(),
+            base_url: base_url.to_string(),
+        }
+    }
+
+    fn lm_studio() -> ProviderConfig {
+        openai_compat("qwen/qwen3-4b-2507", "http://localhost:1234/v1")
+    }
+
     #[test]
     fn missing_file_returns_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("config.toml");
         let cfg = load(Some(&missing)).unwrap();
+        assert_eq!(cfg.provider, lm_studio());
         assert_eq!(cfg.timeout, Duration::from_secs(25));
         assert_eq!(cfg.max_input_chars, 8_000);
-    }
-
-    #[test]
-    fn for_installed_clis_prefers_claude() {
-        let cfg = Config::for_installed_clis(|_| true);
-        assert_eq!(cfg.provider, claude("sonnet", None));
-        assert_eq!(Config::for_installed_clis(|_| false), Config::default());
-    }
-
-    #[test]
-    fn for_installed_clis_falls_back_to_opencode_when_only_it_is_installed() {
-        let cfg = Config::for_installed_clis(|name| name == "opencode");
-        assert_eq!(
-            cfg.provider,
-            opencode("opencode/deepseek-v4.1-flash-free", None)
-        );
     }
 
     #[test]
@@ -304,10 +282,6 @@ max_input_chars = 2000
     fn invalid_values_rejected() {
         let err = parse_toml("timeout_secs = 0", "p").unwrap_err().to_string();
         assert!(err.contains("timeout_secs"), "got: {err}");
-        let err = parse_toml("provider = \"openai-compat\"\nmodel = \"x\"", "p")
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("base_url"), "got: {err}");
     }
 
     #[test]
@@ -316,7 +290,10 @@ max_input_chars = 2000
             ("timeout_secs = 601", "timeout_secs"),
             ("max_input_chars = 0", "max_input_chars"),
             ("max_input_chars = 50001", "max_input_chars"),
-            ("provider_bin = \" \"", "provider_bin"),
+            (
+                "provider = \"claude\"\nprovider_bin = \" \"",
+                "provider_bin",
+            ),
         ] {
             let err = parse_toml(toml, "p").expect_err(toml).to_string();
             assert!(err.contains(key), "{toml}: {err}");
@@ -330,7 +307,7 @@ max_input_chars = 2000
     fn a_key_of_another_provider_is_rejected_instead_of_ignored() {
         for (toml, message) in [
             (
-                "base_url = \"http://localhost:1234/v1\"",
+                "provider = \"claude\"\nbase_url = \"http://localhost:1234/v1\"",
                 "`base_url` needs provider = \"openai-compat\"",
             ),
             (
@@ -352,30 +329,27 @@ max_input_chars = 2000
     }
 
     #[test]
-    fn model_defaults_to_the_providers_own() {
-        assert_eq!(
-            parse_toml("", "p").unwrap().provider,
-            claude("sonnet", None)
-        );
-        let cfg = parse_toml("provider = \"opencode\"\nmodel = \" \"", "p").unwrap();
-        assert_eq!(
-            cfg.provider,
-            opencode("opencode/deepseek-v4.1-flash-free", None)
-        );
-    }
-
-    #[test]
-    fn openai_compat_requires_a_model() {
-        let err = parse_toml(
-            "provider = \"openai-compat\"\nbase_url = \"http://localhost:1234/v1\"",
-            "p",
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(
-            err.contains("`model` is required when provider = \"openai-compat\""),
-            "got: {err}"
-        );
+    fn model_and_server_default_to_the_providers_own() {
+        for (toml, provider) in [
+            ("", lm_studio()),
+            ("provider = \"openai-compat\"", lm_studio()),
+            ("model = \" \"\nbase_url = \" \"", lm_studio()),
+            (
+                "model = \"llama3\"",
+                openai_compat("llama3", "http://localhost:1234/v1"),
+            ),
+            (
+                "base_url = \"http://localhost:11434/v1\"",
+                openai_compat("qwen/qwen3-4b-2507", "http://localhost:11434/v1"),
+            ),
+            ("provider = \"claude\"", claude("sonnet", None)),
+            (
+                "provider = \"opencode\"\nmodel = \" \"",
+                opencode("opencode/deepseek-v4.1-flash-free", None),
+            ),
+        ] {
+            assert_eq!(parse_toml(toml, "p").expect(toml).provider, provider);
+        }
     }
 
     #[test]
@@ -390,10 +364,14 @@ max_input_chars = 2000
     fn provider_bin_optional_defaults_to_none() {
         let cfg = parse_toml("provider = \"opencode\"\nmodel = \"x/y\"", "p").unwrap();
         assert_eq!(cfg.provider, opencode("x/y", None));
-        let cfg = parse_toml("provider_bin = \"/opt/homebrew/bin/opencode\"", "p").unwrap();
+        let cfg = parse_toml(
+            "provider = \"claude\"\nprovider_bin = \"/opt/homebrew/bin/claude\"",
+            "p",
+        )
+        .unwrap();
         assert_eq!(
             cfg.provider,
-            claude("sonnet", Some("/opt/homebrew/bin/opencode"))
+            claude("sonnet", Some("/opt/homebrew/bin/claude"))
         );
     }
 }

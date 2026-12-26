@@ -650,7 +650,7 @@ fn a_cli_started_from_the_services_menu_finds_the_node_beside_it() {
     write_executable(bin.join("claude"), CLI_NEEDING_NODE_BESIDE_IT);
     write_executable(bin.join("node"), &node_stub_answering("Fixed."));
     home.write_config(&format!(
-        "provider_bin = \"{}\"\ntimeout_secs = 10",
+        "provider = \"claude\"\nprovider_bin = \"{}\"\ntimeout_secs = 10",
         bin.join("claude").display()
     ));
 
@@ -662,7 +662,7 @@ fn a_cli_started_from_the_services_menu_finds_the_node_beside_it() {
 
 #[test]
 fn a_cli_in_the_newest_nvm_node_is_found_without_provider_bin() {
-    let home = FakeHome::with_config("timeout_secs = 10");
+    let home = FakeHome::with_config("provider = \"claude\"\ntimeout_secs = 10");
     for (version, reply) in [
         ("v9.11.2", "Old."),
         ("v25.2.1", "Fixed."),
@@ -889,11 +889,12 @@ fn failure_pill_shown_for(out: &Output) -> String {
 
 #[test]
 fn every_proofd_error_gets_its_own_failure_pill() {
-    let missing_bin = FakeHome::with_config("provider_bin = \"/nonexistent/claude\"");
+    let missing_bin =
+        FakeHome::with_config("provider = \"claude\"\nprovider_bin = \"/nonexistent/claude\"");
     let not_executable = FakeHome::with_config("");
     std::fs::write(not_executable.path("claude"), "").unwrap();
     not_executable.write_config(&format!(
-        "provider_bin = \"{}\"",
+        "provider = \"claude\"\nprovider_bin = \"{}\"",
         not_executable.path("claude").display()
     ));
     let (http_error_url, http_error_server) =
@@ -1031,9 +1032,9 @@ fn a_locked_config_folder_never_falls_back_to_claude() {
 fn a_missing_config_still_uses_the_defaults() {
     let (home, path) = home_with_claude_on_path_and_config_dir(|_| {});
 
-    let out = home.proofread_with_env("helo", &[("PATH", &path)]);
+    let out = home.proofread_with_env(&"a".repeat(8_001), &[("PATH", &path)]);
 
-    assert_eq!(text(&out.stdout), "hello", "stderr: {}", text(&out.stderr));
+    assert_eq!(failure_pill_shown_for(&out), "Selection too long");
 }
 
 #[test]
@@ -1137,7 +1138,7 @@ fn a_custom_prompt_replaces_the_built_in_instructions() {
 
 #[test]
 fn provider_bin_may_start_with_a_tilde() {
-    let home = FakeHome::with_config("provider_bin = \"~/tools/claude\"");
+    let home = FakeHome::with_config("provider = \"claude\"\nprovider_bin = \"~/tools/claude\"");
     write_executable(
         home.path("tools/claude"),
         "#!/bin/sh\ncat >/dev/null\necho Fixed.\n",

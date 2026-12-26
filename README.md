@@ -7,26 +7,41 @@ Fix typos and grammar in place, in any macOS app with a Services menu.
 - **Fixes errors only.** Your tone, language, and Markdown stay as they are.
 - **Checks every reply.** It never pastes one that changes a digit or drops a
   paragraph, and it blocks most refusals and comments.
-- **Can run fully offline.** Use a local model, or Claude Code or opencode if you
-  already have them.
+- **Runs locally by default.** Your text stays on your Mac unless you switch to
+  Claude Code or opencode.
 - **Keeps bold, italics, and links** in apps that share them, like Mail, Notes, and
   Safari.
 
 ## Install
 
-You need macOS 14 or later and one of these:
+You need macOS 14 or later.
 
-- **Claude Code**: the default. proofd uses Claude Sonnet through the `claude` CLI.
-- **opencode**: used if `claude` isn't installed.
-- **A local model**: used once you [set it up](#use-a-local-model).
+By default, proofd uses a local model in [LM Studio](https://lmstudio.ai), which needs
+Apple silicon. We recommend Qwen3 4B, but you can
+[use any other local model](#use-another-local-model).
 
-Run the [installer](contrib/install.sh):
+Install LM Studio, open it once, then download the model (2.3 GB) and start the server:
+
+```sh
+~/.lmstudio/bin/lms get qwen/qwen3-4b-2507
+~/.lmstudio/bin/lms server start --port 1234
+```
+
+To have the server after a restart, turn on running it at login in LM Studio's settings.
+
+To use Claude Code or opencode instead, skip this step. On an Intel Mac, you can also
+use [another local server](#use-another-local-model).
+
+Then run the [installer](contrib/install.sh):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/pisetski/proofd/main/contrib/install.sh | bash
 ```
 
-The installer turns on **Proofread Selection** with the shortcut <kbd>Control</kbd>
+The installer asks which model to use: the local one, Claude Code, or opencode. It
+saves your answer in `~/.config/proofd/config.toml` and won't ask again.
+
+It also turns on **Proofread Selection** with the shortcut <kbd>Control</kbd>
 <kbd>Shift</kbd> <kbd>,</kbd>. Restart any open apps to use it there.
 
 To change the shortcut, go to **System Settings › Keyboard › Keyboard Shortcuts ›
@@ -41,7 +56,8 @@ doesn't quarantine downloads. If you'd rather not trust a prebuilt app,
 Select text and press your shortcut, or right-click and choose **Services ›
 Proofread Selection**. A badge by the cursor shows when it's done.
 
-Your text goes to [the model you choose](#choose-a-model), Claude Sonnet by default.
+Your text goes to [the model you choose](#choose-a-model), a local one by default. The
+first use takes a few seconds longer while the model loads.
 
 Always read the result. A model can miss an error, invent one, or change the meaning.
 proofd can't catch a small change, like a dropped "not". In most apps,
@@ -58,35 +74,38 @@ echo "helo world" | proofd
 - Apps without a Services menu can't use proofd.
 - Links and mixed styles are lost in Firefox and Chromium-based apps, like Chrome,
   Edge, Slack, and Microsoft Teams. These apps give proofd only plain text.
+- Long selections can time out with a local model. On an M1 Pro, Qwen3 4B needs about
+  22 seconds for 5,000 characters, and proofd stops at 25.
 - If nothing is selected, some apps, like Firefox, send the whole field.
 
 ## Choose a model
 
-proofd uses Claude Sonnet by default. If only `opencode` is installed, it uses that
-instead.
+proofd uses a local model by default. It never switches to a cloud model by itself,
+even if the local server isn't running.
 
-| Model              | Your text goes to          | Time per sentence  |
-| ------------------ | -------------------------- | ------------------ |
-| Local model        | Nowhere, stays on your Mac | 0.5 s              |
-| Claude (default)   | Anthropic                  | 1 s                |
-| Any opencode model | That model's provider      | 2 s plus the model |
+| Model                 | Your text goes to          | Time per sentence  |
+| --------------------- | -------------------------- | ------------------ |
+| Local model (default) | Nowhere, stays on your Mac | 0.5 s              |
+| Claude                | Anthropic                  | 1 s                |
+| Any opencode model    | That model's provider      | 2 s plus the model |
 
 Measured on an M1 Pro with Claude Sonnet and Qwen3 4B.
 
-To choose another model, create `~/.config/proofd/config.toml`. For example, this
-switches to Claude Opus:
+To choose another model, edit `~/.config/proofd/config.toml`. For example, this
+switches to Claude Sonnet through the `claude` CLI:
 
 ```toml
 provider = "claude"
-model = "opus"
+model = "sonnet"
 ```
 
 For opencode models, see [Use opencode](docs/guide.md#use-opencode) in the guide.
 
-### Use a local model
+### Use another local model
 
-Start the server in [LM Studio](https://lmstudio.ai), then put its address in
-`~/.config/proofd/config.toml`:
+proofd works with any local server that has an OpenAI-compatible API. Put its address
+and the model's name in `~/.config/proofd/config.toml`. These are the defaults, and
+Qwen3 4B is only our recommendation:
 
 ```toml
 provider = "openai-compat"

@@ -12,7 +12,6 @@ use opencode::OpencodeCli;
 use std::time::Duration;
 use thiserror::Error;
 
-pub(crate) use cli_resolver::resolve_cli;
 pub use opencode_sessions::{FORGET_SESSIONS_FLAG, forget_sessions};
 
 #[derive(Debug, Error)]

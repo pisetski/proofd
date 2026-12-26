@@ -1,18 +1,19 @@
 # Copy to ~/.config/proofd/config.toml and keep one provider.
-# Without this file, proofd uses claude, or opencode if only that is installed.
+# Without this file, proofd uses the local server below.
+
+# A local server, such as LM Studio. proofd sends no API key.
+# Qwen3 4B is recommended.
+provider = "openai-compat"
+base_url = "http://localhost:1234/v1"
+model = "qwen/qwen3-4b-2507"
 
 # Claude Code
-provider = "claude"
-model = "sonnet"
+# provider = "claude"
+# model = "sonnet"
 
 # opencode
 # provider = "opencode"
 # model = "opencode/deepseek-v4.1-flash-free"
-
-# A local server, such as LM Studio. proofd sends no API key.
-# provider = "openai-compat"
-# base_url = "http://localhost:1234/v1"
-# model = "qwen/qwen3-4b-2507"
 
 # Optional
 # provider_bin = "~/bin/claude"  # only if proofd can't find the CLI
