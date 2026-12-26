@@ -145,16 +145,22 @@ async fn proofread_stdin() -> Result<(), Failure> {
 fn forget_opencode_sessions(args: &[OsString]) -> Result<(), Failure> {
     let usage = || {
         Failure::ForgetSessions(format!(
-            "usage: proofd {FORGET_SESSIONS_FLAG} <opencode> <dir> <cutoff-ms>"
+            "usage: proofd {FORGET_SESSIONS_FLAG} <opencode> <dir> <title> <stale-before-ms>"
         ))
     };
-    let [opencode, sandbox, cutoff_ms] = args else {
+    let [opencode, sandbox, title, stale_before_ms] = args else {
         return Err(usage());
     };
-    let cutoff_ms = cutoff_ms
+    let title = title.to_str().ok_or_else(usage)?;
+    let stale_before_ms = stale_before_ms
         .to_str()
         .and_then(|ms| ms.parse().ok())
         .ok_or_else(usage)?;
-    forget_sessions(Path::new(opencode), Path::new(sandbox), cutoff_ms)
-        .map_err(Failure::ForgetSessions)
+    forget_sessions(
+        Path::new(opencode),
+        Path::new(sandbox),
+        title,
+        stale_before_ms,
+    )
+    .map_err(Failure::ForgetSessions)
 }

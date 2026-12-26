@@ -14,13 +14,17 @@ Put this in `~/.config/proofd/config.toml`:
 
 ```toml
 provider = "opencode"
-model = "opencode/deepseek-v4.1-flash-free"
+model = "opencode/glm-5.3-flash#low"
 ```
 
-This is the default opencode model. It's free for a limited time, up to a usage
-limit, and its provider
+This is the default opencode model: GLM-5.3 Flash, an open-weight model, with low
+reasoning set by `#low`. It needs an OpenCode account with credits, and 1,000
+one-sentence corrections cost about 6 cents. OpenCode says its provider
 [keeps no data and doesn't train on it](https://opencode.ai/docs/zen/#privacy).
-When you reach the limit, pick another model from `opencode models`.
+
+To use a model from another provider you've connected, pick one from `opencode models`.
+OpenCode's own free models don't work with proofd: they answer "Free usage limit
+reached" when a request offers no tools, and proofd never offers any.
 
 opencode saves a session for each request, and proofd deletes it afterwards.
 

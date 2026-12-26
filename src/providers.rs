@@ -4,6 +4,7 @@ mod cli_resolver;
 mod openai_compat;
 mod opencode;
 mod opencode_sessions;
+mod opencode_version;
 
 use crate::config::ProviderConfig;
 use claude::ClaudeCli;

@@ -280,17 +280,27 @@ fn config_error_is_reported_once_in_plain_words() {
     assert_eq!(stderr.lines().count(), 1, "stderr: {stderr}");
 }
 
-fn opencode_stub_with_proofd_and_user_sessions(on_run: &str) -> String {
+const OPENCODE_1: &str = "1.19.6";
+const OPENCODE_2: &str = "opencode v2.4.5";
+
+fn opencode_stub_with_proofd_and_user_sessions(version: &str, on_run: &str) -> String {
     opencode_stub_with_session_commands(
+        version,
         on_run,
         r#"printf '[{"id":"ses_proofd","directory":"%s","created":1,"updated":1,"title":"t"},{"id":"ses_user","directory":"/Users/me/project","created":1,"updated":1,"title":"t"}]' "$HOME/Library/Caches/proofd/cli-sandbox""#,
         r#"echo "$3" >> "$HOME/deleted.txt""#,
     )
 }
 
-fn opencode_stub_with_session_commands(on_run: &str, on_list: &str, on_delete: &str) -> String {
+fn opencode_stub_with_session_commands(
+    version: &str,
+    on_run: &str,
+    on_list: &str,
+    on_delete: &str,
+) -> String {
     format!(
         r#"case "$1" in
+--version) echo '{version}' ;;
 run)
   printf '%s\n' "$@" > "$HOME/args.txt"
   printf '%s' "$OPENCODE_CONFIG_CONTENT" > "$HOME/config.json"
@@ -298,6 +308,7 @@ run)
   {on_run}
   ;;
 session)
+  printf '%s\n' "$*" >> "$HOME/session_args.txt"
   case "$2" in
   list) {on_list} ;;
   delete) {on_delete} ;;
@@ -308,10 +319,14 @@ esac"#
 }
 
 fn opencode_home(on_run: &str, extra_config: &str) -> FakeHome {
+    opencode_home_with_version(OPENCODE_2, on_run, extra_config)
+}
+
+fn opencode_home_with_version(version: &str, on_run: &str, extra_config: &str) -> FakeHome {
     FakeHome::with_cli_stub(
         "opencode",
         "opencode/some-model",
-        &opencode_stub_with_proofd_and_user_sessions(on_run),
+        &opencode_stub_with_proofd_and_user_sessions(version, on_run),
         extra_config,
     )
 }
@@ -348,20 +363,12 @@ fn opencode_runs_a_tool_less_agent_and_prints_its_reply() {
         Some("run"),
         "args: {args:?}"
     );
-    assert!(args.contains(&"--pure".to_string()), "args: {args:?}");
     assert!(has_pair(&args, "--agent", "proofd"), "args: {args:?}");
     assert!(
         has_pair(&args, "--model", "opencode/some-model"),
         "args: {args:?}"
     );
     assert!(has_pair(&args, "--format", "json"), "args: {args:?}");
-    let dir = args
-        .iter()
-        .skip_while(|arg| *arg != "--dir")
-        .nth(1)
-        .unwrap_or_else(|| panic!("no --dir in args: {args:?}"));
-    assert!(dir.ends_with("proofd/cli-sandbox"), "dir: {dir}");
-
     let config: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(home.path("config.json")).unwrap()).unwrap();
     let agent = &config["agent"]["proofd"];
@@ -386,6 +393,165 @@ fn opencode_runs_a_tool_less_agent_and_prints_its_reply() {
         stdin,
         "<text_to_revise>\nthis are a sentense\n</text_to_revise>"
     );
+}
+
+const REPLY_FIXED: &str = r#"cat >/dev/null
+  echo '{"type":"text","part":{"type":"text","text":"Fixed."}}'"#;
+
+#[test]
+fn opencode_2_runs_its_own_server_so_that_it_reads_the_config_with_the_locked_down_agent() {
+    let home = opencode_home(REPLY_FIXED, "timeout_secs = 10");
+
+    let out = home.proofread("fixd");
+
+    assert_eq!(text(&out.stdout), "Fixed.", "stderr: {}", text(&out.stderr));
+    let args = lines(home.path("args.txt"));
+    assert!(args.contains(&"--standalone".to_string()), "args: {args:?}");
+    for removed in ["--pure", "--dir"] {
+        assert!(!args.contains(&removed.to_string()), "args: {args:?}");
+    }
+    let config: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(home.path("config.json")).unwrap()).unwrap();
+    assert_eq!(
+        config["plugins"],
+        serde_json::json!(["-*", "opencode.*", "-opencode.config.instruction"]),
+        "no plugin of the user may see the text, and no AGENTS.md may join the prompt"
+    );
+    assert_eq!(wait_for_deleted_sessions(&home), ["ses_proofd"]);
+    for command in lines(home.path("session_args.txt")) {
+        assert!(
+            command.ends_with(" --standalone"),
+            "`opencode {command}` leaves a server running"
+        );
+    }
+}
+
+#[test]
+fn opencode_1_still_gets_its_own_flags() {
+    let home = opencode_home_with_version(OPENCODE_1, REPLY_FIXED, "timeout_secs = 10");
+
+    let out = home.proofread("fixd");
+
+    assert_eq!(text(&out.stdout), "Fixed.", "stderr: {}", text(&out.stderr));
+    let args = lines(home.path("args.txt"));
+    assert!(args.contains(&"--pure".to_string()), "args: {args:?}");
+    assert!(
+        !args.contains(&"--variant".to_string()),
+        "a model without a # sets no reasoning: {args:?}"
+    );
+    let dir = args.iter().skip_while(|arg| *arg != "--dir").nth(1);
+    assert!(
+        dir.is_some_and(|dir| dir.ends_with("proofd/cli-sandbox")),
+        "args: {args:?}"
+    );
+    let config = std::fs::read_to_string(home.path("config.json")).unwrap();
+    assert!(!config.contains("plugins"), "config: {config}");
+    assert_eq!(wait_for_deleted_sessions(&home), ["ses_proofd"]);
+    let session_args = lines(home.path("session_args.txt"));
+    for args in [&args, &session_args] {
+        assert!(!args.join(" ").contains("--standalone"), "args: {args:?}");
+    }
+}
+
+#[test]
+fn the_part_of_an_opencode_model_after_the_hash_sets_its_reasoning() {
+    for (version, expected, unexpected) in [
+        (
+            OPENCODE_2,
+            vec![("--model", "opencode/m#none")],
+            "--variant",
+        ),
+        (
+            OPENCODE_1,
+            vec![("--model", "opencode/m"), ("--variant", "none")],
+            "opencode/m#none",
+        ),
+    ] {
+        let home = FakeHome::with_cli_stub(
+            "opencode",
+            "opencode/m#none",
+            &opencode_stub_with_proofd_and_user_sessions(version, REPLY_FIXED),
+            "timeout_secs = 10",
+        );
+
+        let out = home.proofread("fixd");
+
+        assert_eq!(text(&out.stdout), "Fixed.", "stderr: {}", text(&out.stderr));
+        let args = lines(home.path("args.txt"));
+        for (flag, value) in expected {
+            assert!(has_pair(&args, flag, value), "{version}: {args:?}");
+        }
+        assert!(
+            !args.contains(&unexpected.to_string()),
+            "{version}: {args:?}"
+        );
+    }
+}
+
+#[test]
+fn opencode_cleanup_spares_the_session_of_another_running_proofd() {
+    for version in [OPENCODE_1, OPENCODE_2] {
+        let home = FakeHome::with_cli_stub(
+            "opencode",
+            "opencode/m",
+            &opencode_stub_with_session_commands(
+                version,
+                REPLY_FIXED,
+                r#"mine=$(sed -n '/^--title$/{n;p;}' "$HOME/args.txt")
+    session() { printf '{"id":"%s","title":"%s","created":%s,"directory":"%s"}' "$1" "$2" "$3" "$HOME/Library/Caches/proofd/cli-sandbox"; }
+    now=$(date +%s)
+    echo "[$(session ses_mine "$mine" "${now}000"),$(session ses_running "proofd other" "$((now - 500))000"),$(session ses_crashed "proofd old" "$((now - 700))000")]""#,
+                r#"echo "$3" >> "$HOME/deleted.txt""#,
+            ),
+            "timeout_secs = 10",
+        );
+
+        let out = home.proofread("fixd");
+
+        assert_eq!(text(&out.stdout), "Fixed.", "stderr: {}", text(&out.stderr));
+        assert!(eventually(|| home.path("deleted.txt").exists()));
+        assert!(
+            eventually(|| lines(home.path("deleted.txt")).len() >= 2),
+            "{version}: {:?}",
+            lines(home.path("deleted.txt"))
+        );
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(
+            lines(home.path("deleted.txt")),
+            ["ses_mine", "ses_crashed"],
+            "{version}"
+        );
+    }
+}
+
+#[test]
+fn opencode_2_stops_at_the_first_failure_in_its_json_events() {
+    for event in [
+        r#"{"type":"error","error":{"type":"provider.quota","message":"Connection lost.","status":429}}"#,
+        r#"{"type":"retry","attempt":2,"error":{"type":"provider.network","message":"Connection lost."}}"#,
+    ] {
+        let home = opencode_home(
+            &format!(
+                r#"cat >/dev/null
+  echo '{{"type":"text","part":{{"type":"text","text":"Hel"}}}}'
+  echo '{event}'
+  sleep 5
+  echo '{{"type":"text","part":{{"type":"text","text":"Hello."}}}}'"#
+            ),
+            "timeout_secs = 10",
+        );
+        let started = Instant::now();
+
+        let out = home.proofread("Helo.");
+
+        assert!(started.elapsed() < Duration::from_secs(4), "{event}");
+        assert_eq!(failure_pill_shown_for(&out), "Provider error");
+        assert_eq!(text(&out.stdout), "", "{event}");
+        assert_eq!(
+            text(&out.stderr),
+            "proofd: provider failed: opencode: Connection lost.\n"
+        );
+    }
 }
 
 #[test]
@@ -428,7 +594,7 @@ fn forget_sessions_with(on_list: &str, on_delete: &str) -> Output {
     let home = FakeHome::with_cli_stub(
         "opencode",
         "opencode/some-model",
-        &opencode_stub_with_session_commands("", on_list, on_delete),
+        &opencode_stub_with_session_commands(OPENCODE_2, "", on_list, on_delete),
         "",
     );
     std::fs::create_dir(home.path("sandbox")).unwrap();
@@ -436,6 +602,7 @@ fn forget_sessions_with(on_list: &str, on_delete: &str) -> Output {
         .arg("--forget-opencode-sessions")
         .arg(home.path("fake-opencode"))
         .arg(home.path("sandbox"))
+        .arg("proofd title")
         .arg("99999999999999")
         .env("HOME", home.dir.path())
         .output()
@@ -459,7 +626,8 @@ fn an_unrecognized_session_list_is_an_error_that_leaks_no_titles() {
 
 #[test]
 fn a_failed_session_delete_is_an_error_naming_the_session() {
-    let list = r#"printf '[{"id":"ses_stuck","directory":"%s","created":1}]' "$HOME/sandbox""#;
+    let list =
+        r#"printf '[{"id":"ses_stuck","directory":"%s","created":1,"title":"t"}]' "$HOME/sandbox""#;
 
     let out = forget_sessions_with(list, "echo 'database is locked' >&2; exit 3");
 
@@ -481,6 +649,7 @@ fn session_cleanup_of_an_npm_installed_opencode_finds_the_node_beside_it() {
         .arg("--forget-opencode-sessions")
         .arg(bin.join("opencode"))
         .arg(home.path("sandbox"))
+        .arg("proofd title")
         .arg("99999999999999")
         .env("HOME", home.dir.path())
         .env("PATH", GUI_APP_PATH)
@@ -496,6 +665,7 @@ fn the_detached_session_cleanup_reports_its_failure_in_the_service_log() {
         "opencode",
         "opencode/some-model",
         &opencode_stub_with_session_commands(
+            OPENCODE_2,
             "cat >/dev/null\n  echo '{\"type\":\"text\",\"part\":{\"type\":\"text\",\"text\":\"Fixed.\"}}'",
             "echo 'not json'",
             "exit 0",
@@ -583,8 +753,9 @@ fn stops_the_provider_and_still_deletes_its_session(signal: &str) {
 }
 
 #[test]
-fn opencode_rejected_request_fails_at_once_instead_of_retrying_until_timeout() {
-    let home = opencode_home(
+fn opencode_1_rejected_request_fails_at_once_instead_of_retrying_until_timeout() {
+    let home = opencode_home_with_version(
+        OPENCODE_1,
         r#"cat >/dev/null
   echo 'timestamp=2026-11-14T15:17:58.057Z level=ERROR message="stream error" agent=proofd error.error="AI_APICallError: Free usage limit reached."' >&2
   exec sleep 30"#,

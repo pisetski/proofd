@@ -1,14 +1,17 @@
 use super::cli_process::{CliInvocation, empty_working_dir, run_cli};
 use super::cli_resolver::resolve_cli;
-use super::opencode_sessions::ForgetSessionsOnDrop;
+use super::opencode_sessions::{ForgetSessionsOnDrop, unique_session_title};
+use super::opencode_version::OpencodeVersion;
 use super::{Provider, ProviderError};
 use std::ffi::OsString;
 use std::path::Path;
 
 const NAME: &str = "opencode";
 const LOCKED_DOWN_AGENT: &str = "proofd";
-// opencode retries a rejected request (e.g. a spent quota) silently; only its error log shows it.
+// opencode 1 retries a rejected request (e.g. a spent quota) silently; only its error log shows it.
 const PRINT_ERROR_LOGS_TO_STDERR: [&str; 3] = ["--print-logs", "--log-level", "ERROR"];
+// Replaces the --pure flag of opencode 1. The last one would add the user's AGENTS.md to the prompt.
+const ONLY_BUILT_IN_PLUGINS: [&str; 3] = ["-*", "opencode.*", "-opencode.config.instruction"];
 
 #[derive(Debug, Clone)]
 pub struct OpencodeCli {
@@ -20,15 +23,18 @@ impl Provider for OpencodeCli {
     async fn complete(&self, system: &str, user: &str) -> Result<String, ProviderError> {
         let program = resolve_cli(self.bin.as_deref(), NAME)?;
         let sandbox = empty_working_dir()?;
-        let _forget_sessions = ForgetSessionsOnDrop::new(&program, &sandbox);
-        let config = tool_less_agent_config(system);
+        let version = ask_version(&program, &sandbox).await;
+        let title = unique_session_title();
+        let _forget_sessions = ForgetSessionsOnDrop::new(&program, &sandbox, &title);
+        let config = tool_less_agent_config(version, system);
         let stdout = run_cli(CliInvocation {
             name: NAME,
             program: &program,
-            args: &run_args(&self.model, &sandbox),
+            args: &run_args(version, &self.model, &title, &sandbox),
             env: &isolated_env(&config),
             stdin_text: user,
             cwd: &sandbox,
+            fatal_stdout_line: failure_in_event,
             fatal_stderr_line: rejected_request_reason,
         })
         .await?;
@@ -36,28 +42,50 @@ impl Provider for OpencodeCli {
     }
 }
 
-fn run_args(model: &str, sandbox: &Path) -> Vec<OsString> {
-    [
+async fn ask_version(program: &Path, cwd: &Path) -> OpencodeVersion {
+    let command = OpencodeVersion::command_to_ask(program, cwd);
+    let answer = tokio::process::Command::from(command)
+        .kill_on_drop(true)
+        .output()
+        .await;
+    OpencodeVersion::from_answer(answer)
+}
+
+fn run_args(version: OpencodeVersion, model: &str, title: &str, sandbox: &Path) -> Vec<OsString> {
+    let mut args: Vec<OsString> = [
         "run",
-        "--pure",
         "--agent",
         LOCKED_DOWN_AGENT,
-        "--model",
-        model,
         "--format",
         "json",
+        "--title",
+        title,
     ]
-    .into_iter()
-    .chain(PRINT_ERROR_LOGS_TO_STDERR)
-    .chain(["--dir"])
     .map(OsString::from)
-    .chain([sandbox.into()])
-    .collect()
+    .into();
+    match version {
+        OpencodeVersion::One => {
+            let (model, variant) = match model.split_once('#') {
+                Some((model, variant)) => (model, Some(variant)),
+                None => (model, None),
+            };
+            args.extend(["--model", model].map(OsString::from));
+            if let Some(variant) = variant {
+                args.extend(["--variant", variant].map(OsString::from));
+            }
+            args.extend(PRINT_ERROR_LOGS_TO_STDERR.map(OsString::from));
+            args.extend(["--pure".into(), "--dir".into(), sandbox.into()]);
+        }
+        OpencodeVersion::TwoOrLater => {
+            args.extend(["--model", model, "--standalone"].map(OsString::from));
+        }
+    }
+    args
 }
 
 // The selection is untrusted: text saying "run this command" must have no tool to run it with.
-fn tool_less_agent_config(system: &str) -> String {
-    serde_json::json!({
+fn tool_less_agent_config(version: OpencodeVersion, system: &str) -> String {
+    let mut config = serde_json::json!({
         "agent": {
             LOCKED_DOWN_AGENT: {
                 "mode": "primary",
@@ -68,8 +96,11 @@ fn tool_less_agent_config(system: &str) -> String {
         },
         "share": "disabled",
         "autoupdate": false,
-    })
-    .to_string()
+    });
+    if version == OpencodeVersion::TwoOrLater {
+        config["plugins"] = serde_json::json!(ONLY_BUILT_IN_PLUGINS);
+    }
+    config.to_string()
 }
 
 fn isolated_env(config: &str) -> [(&str, &str); 6] {
@@ -94,6 +125,15 @@ fn rejected_request_reason(error_log_line: &str) -> Option<String> {
     Some(reason.to_string())
 }
 
+// After a retry, opencode 2 prints the whole reply again behind the part it already printed.
+fn failure_in_event(json_event: &str) -> Option<String> {
+    let event: serde_json::Value = serde_json::from_str(json_event).ok()?;
+    if event["type"] != "error" && event["type"] != "retry" {
+        return None;
+    }
+    event["error"]["message"].as_str().map(String::from)
+}
+
 fn reply_text_from_events(json_events: &str) -> String {
     json_events
         .lines()
@@ -108,8 +148,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn args_select_the_locked_down_agent_and_json_output() {
-        let args = run_args("opencode/m", Path::new("/sandbox"));
+    fn args_for_opencode_1_select_the_locked_down_agent_and_json_output() {
+        let args = run_args(
+            OpencodeVersion::One,
+            "opencode/m",
+            "title",
+            Path::new("/sandbox"),
+        );
         let has_pair = |flag: &str, value: &str| {
             args.windows(2)
                 .any(|pair| pair[0] == flag && pair[1] == value)
@@ -125,8 +170,11 @@ mod tests {
 
     #[test]
     fn config_denies_every_tool_and_skips_title_generation() {
-        let config: serde_json::Value =
-            serde_json::from_str(&tool_less_agent_config("SYSTEM")).unwrap();
+        let config: serde_json::Value = serde_json::from_str(&tool_less_agent_config(
+            OpencodeVersion::TwoOrLater,
+            "SYSTEM",
+        ))
+        .unwrap();
         let agent = &config["agent"][LOCKED_DOWN_AGENT];
         assert_eq!(agent["prompt"], "SYSTEM");
         assert_eq!(agent["permission"]["*"], "deny");

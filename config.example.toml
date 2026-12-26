@@ -13,7 +13,7 @@ model = "qwen/qwen3-4b-2507"
 
 # opencode
 # provider = "opencode"
-# model = "opencode/deepseek-v4.1-flash-free"
+# model = "opencode/glm-5.3-flash#low"  # the part after # sets the reasoning
 
 # Optional
 # provider_bin = "~/bin/claude"  # only if proofd can't find the CLI

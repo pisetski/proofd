@@ -6,8 +6,8 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::Instant;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{ChildStderr, ChildStdin, Command};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
+use tokio::process::{ChildStdin, Command};
 
 pub(super) struct CliInvocation<'a> {
     pub name: &'a str,
@@ -16,10 +16,11 @@ pub(super) struct CliInvocation<'a> {
     pub env: &'a [(&'a str, &'a str)],
     pub stdin_text: &'a str,
     pub cwd: &'a Path,
+    pub fatal_stdout_line: fn(&str) -> Option<String>,
     pub fatal_stderr_line: fn(&str) -> Option<String>,
 }
 
-pub(super) fn no_fatal_stderr_lines(_line: &str) -> Option<String> {
+pub(super) fn no_fatal_lines(_line: &str) -> Option<String> {
     None
 }
 
@@ -45,8 +46,8 @@ pub(super) async fn run_cli(cli: CliInvocation<'_>) -> Result<String, ProviderEr
 
     let (_, stdout, stderr, status) = tokio::try_join!(
         write_then_close_tolerating_early_exit(name, stdin, cli.stdin_text),
-        read_to_end(name, "stdout", stdout),
-        collect_stderr_failing_on_fatal_line(name, stderr, cli.fatal_stderr_line),
+        collect_failing_on_fatal_line(name, "stdout", stdout, cli.fatal_stdout_line),
+        collect_failing_on_fatal_line(name, "stderr", stderr, cli.fatal_stderr_line),
         async {
             child
                 .wait()
@@ -58,7 +59,7 @@ pub(super) async fn run_cli(cli: CliInvocation<'_>) -> Result<String, ProviderEr
     if !status.success() {
         return Err(ProviderError::Failed(exit_failure(name, status, &stderr)));
     }
-    Ok(String::from_utf8_lossy(&stdout).into_owned())
+    Ok(stdout)
 }
 
 fn io_failure(action: &str, error: std::io::Error) -> ProviderError {
@@ -80,25 +81,13 @@ async fn write_then_close_tolerating_early_exit(
     }
 }
 
-async fn read_to_end(
+async fn collect_failing_on_fatal_line(
     name: &str,
     stream_name: &str,
-    mut stream: impl AsyncRead + Unpin,
-) -> Result<Vec<u8>, ProviderError> {
-    let mut bytes = Vec::new();
-    stream
-        .read_to_end(&mut bytes)
-        .await
-        .map_err(|e| io_failure(&format!("read {name} {stream_name}"), e))?;
-    Ok(bytes)
-}
-
-async fn collect_stderr_failing_on_fatal_line(
-    name: &str,
-    stderr: ChildStderr,
-    fatal_stderr_line: fn(&str) -> Option<String>,
+    stream: impl AsyncRead + Unpin,
+    fatal_line: fn(&str) -> Option<String>,
 ) -> Result<String, ProviderError> {
-    let mut reader = BufReader::new(stderr);
+    let mut reader = BufReader::new(stream);
     let mut collected = String::new();
     let mut line = Vec::new();
     loop {
@@ -106,12 +95,12 @@ async fn collect_stderr_failing_on_fatal_line(
         let read = reader
             .read_until(b'\n', &mut line)
             .await
-            .map_err(|e| io_failure(&format!("read {name} stderr"), e))?;
+            .map_err(|e| io_failure(&format!("read {name} {stream_name}"), e))?;
         if read == 0 {
             return Ok(collected);
         }
         let text = String::from_utf8_lossy(&line);
-        if let Some(reason) = fatal_stderr_line(&text) {
+        if let Some(reason) = fatal_line(&text) {
             return Err(ProviderError::Failed(format!("{name}: {reason}")));
         }
         collected.push_str(&text);

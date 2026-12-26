@@ -1,4 +1,4 @@
-use super::cli_process::{CliInvocation, empty_working_dir, no_fatal_stderr_lines, run_cli};
+use super::cli_process::{CliInvocation, empty_working_dir, no_fatal_lines, run_cli};
 use super::cli_resolver::resolve_cli;
 use super::{Provider, ProviderError};
 use std::ffi::OsString;
@@ -23,7 +23,8 @@ impl Provider for ClaudeCli {
             env: &NO_BACKGROUND_TRAFFIC,
             stdin_text: user,
             cwd: &empty_working_dir()?,
-            fatal_stderr_line: no_fatal_stderr_lines,
+            fatal_stdout_line: no_fatal_lines,
+            fatal_stderr_line: no_fatal_lines,
         })
         .await
     }

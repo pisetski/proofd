@@ -7,14 +7,15 @@ use thiserror::Error;
 
 const CONFIG_FILE: &str = "config.toml";
 const DEFAULT_TIMEOUT_SECS: u64 = 25;
-const TIMEOUT_SECS_LIMITS: RangeInclusive<u64> = 1..=600;
+pub(crate) const MAX_TIMEOUT_SECS: u64 = 600;
+const TIMEOUT_SECS_LIMITS: RangeInclusive<u64> = 1..=MAX_TIMEOUT_SECS;
 const DEFAULT_MAX_INPUT_CHARS: usize = 8_000;
 // Checking a reply takes time quadratic in its length: seconds at the upper limit.
 const MAX_INPUT_CHARS_LIMITS: RangeInclusive<usize> = 1..=50_000;
 const DEFAULT_LOCAL_SERVER: &str = "http://localhost:1234/v1";
 const DEFAULT_LOCAL_MODEL: &str = "qwen/qwen3-4b-2507";
 const DEFAULT_CLAUDE_MODEL: &str = "sonnet";
-const DEFAULT_OPENCODE_MODEL: &str = "opencode/deepseek-v4.1-flash-free";
+const DEFAULT_OPENCODE_MODEL: &str = "opencode/glm-5.3-flash#low";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -345,7 +346,7 @@ max_input_chars = 2000
             ("provider = \"claude\"", claude("sonnet", None)),
             (
                 "provider = \"opencode\"\nmodel = \" \"",
-                opencode("opencode/deepseek-v4.1-flash-free", None),
+                opencode("opencode/glm-5.3-flash#low", None),
             ),
         ] {
             assert_eq!(parse_toml(toml, "p").expect(toml).provider, provider);
