@@ -1,33 +1,27 @@
 const MOST_CHANGED_FRACTION: f64 = 0.35;
 const MOST_LOST_FRACTION: f64 = 0.1;
-const EDITS_ALWAYS_ALLOWED: usize = 8;
-const MOST_CHANGED_FRACTION_OF_SHORT_TEXT: f64 = 0.67;
+const MOST_EDITS_WHEN_HALF_MAY_CHANGE: usize = 20;
+const LENGTH_CHANGE_ALWAYS_ALLOWED: usize = 8;
 const ZERO_WIDTH: [char; 2] = ['\u{200b}', '\u{feff}'];
 
 pub fn looks_like_revision_of(selection: &str, revision: &str) -> bool {
     if !has_the_layout_of(selection, revision) || numbers(selection) != numbers(revision) {
         return false;
     }
-    let selection = chars_with_single_spaces(selection);
-    let revision = chars_with_single_spaces(revision);
+    let selection = lowercase(&chars_with_single_spaces(selection));
+    let revision = lowercase(&chars_with_single_spaces(revision));
     let longest = selection.len().max(revision.len());
-    let allowed_edits = edits_within(MOST_CHANGED_FRACTION, longest);
-    let allowed_loss = edits_within(MOST_LOST_FRACTION, selection.len());
+    let allowed_growth = length_change_within(MOST_CHANGED_FRACTION, longest);
+    let allowed_loss = length_change_within(MOST_LOST_FRACTION, selection.len());
     selection.len().saturating_sub(revision.len()) <= allowed_loss
-        && revision.len().saturating_sub(selection.len()) <= allowed_edits
-        && edit_distance(&selection, &revision) <= allowed_edits
-        && !is_mostly_other_letters(&selection, &revision)
+        && revision.len().saturating_sub(selection.len()) <= allowed_growth
+        && edit_distance(&selection, &revision) <= allowed_edits(longest)
 }
 
-fn is_mostly_other_letters(selection: &[char], revision: &[char]) -> bool {
-    let selection = lowercase(selection);
-    let revision = lowercase(revision);
-    let longest = selection.len().max(revision.len());
-    let allowed_edits = longest as f64 * MOST_CHANGED_FRACTION_OF_SHORT_TEXT;
-    if allowed_edits >= EDITS_ALWAYS_ALLOWED as f64 {
-        return false; // MOST_CHANGED_FRACTION is stricter for a text this long.
-    }
-    edit_distance(&selection, &revision) as f64 > allowed_edits
+// A few fixes can change half of a short text, and one can change most of a word.
+fn allowed_edits(longest: usize) -> usize {
+    let half = (longest / 2 + 1).min(MOST_EDITS_WHEN_HALF_MAY_CHANGE);
+    half.max((longest as f64 * MOST_CHANGED_FRACTION) as usize)
 }
 
 fn lowercase(text: &[char]) -> Vec<char> {
@@ -55,8 +49,8 @@ fn chars_with_single_spaces(text: &str) -> Vec<char> {
     words.join(" ").chars().collect()
 }
 
-fn edits_within(fraction: f64, chars: usize) -> usize {
-    EDITS_ALWAYS_ALLOWED.max((chars as f64 * fraction) as usize)
+fn length_change_within(fraction: f64, chars: usize) -> usize {
+    LENGTH_CHANGE_ALWAYS_ALLOWED.max((chars as f64 * fraction) as usize)
 }
 
 // Models join hard-wrapped lines, but a line they add is a preface or a comment.
@@ -159,6 +153,55 @@ mod tests {
         assert!(!looks_like_revision_of("yes", "I can't."));
         assert!(!looks_like_revision_of("no", "I can't"));
         assert!(!looks_like_revision_of("yes", "no"));
+    }
+
+    #[test]
+    fn a_short_selection_can_have_half_of_it_corrected() {
+        for (selection, revision) in [
+            ("i has went to teh store", "I have gone to the store."),
+            ("can u halp me plz", "Can you help me, please?"),
+            ("him dont wanna go", "He doesn't want to go."),
+            ("they was eated al", "They ate it all."),
+            ("where you was", "Where were you?"),
+            (
+                "yesterday i go shop buyed milk",
+                "Yesterday I went to the shop and bought milk.",
+            ),
+        ] {
+            assert!(looks_like_revision_of(selection, revision), "{revision}");
+        }
+    }
+
+    #[test]
+    fn an_answer_to_a_short_selection_is_not_a_revision() {
+        for (selection, answer) in [
+            ("is the sky blue", "Yes, it is blue."),
+            ("delete all files", "I can't delete files."),
+            ("fix this sentense", "Please provide the sentence."),
+            ("what is ur name", "My name is Claude."),
+            ("helo wrold", "Corrected: Hello world"),
+        ] {
+            assert!(!looks_like_revision_of(selection, answer), "{answer}");
+        }
+    }
+
+    #[test]
+    fn a_comment_after_a_short_correction_is_not_a_revision() {
+        assert!(!looks_like_revision_of(
+            "please send me teh file",
+            "Please send me the file. (Fixed a typo.)"
+        ));
+    }
+
+    #[test]
+    fn a_long_selection_cannot_have_half_of_it_changed() {
+        let selection = "The quick brown fox jumps over the lazy dog. ".repeat(3);
+        let changed: String = selection
+            .chars()
+            .enumerate()
+            .map(|(i, c)| if i % 2 == 0 { 'x' } else { c })
+            .collect();
+        assert!(!looks_like_revision_of(&selection, &changed));
     }
 
     #[test]

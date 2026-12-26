@@ -92,14 +92,15 @@ with your selection and pastes it only if:
 
 - the digits are the same, and so is the number of paragraphs
 - it has no more lines than the selection
-- at most 35% of the characters changed
+- at most 35% of the characters changed, ignoring case
 - it's at most 10% shorter than the selection
 
-Eight characters may always change, because one fix can be a third of a short
-selection. For a text under 12 characters, a second limit of 67% applies, ignoring
-case. It lets "ur" become "You're", but not "yes" become "no".
+A few fixes can change much of a short text, so up to 20 characters may change if
+that's no more than about half of it. It lets "i has went to teh store" become "I have
+gone to the store.", but not "is the sky blue" become "Yes, it is blue." Eight
+characters of length may always be lost.
 
-These limits were chosen by hand, not tuned on data. The
+These limits come from a few dozen examples, not a large dataset. The
 [benchmark sentences](../benchmark/sentences.txt) suggest there's room on both sides:
 the largest correction changes 22% of the characters, while replacing one of those
 sentences with "I'm sorry, but I can't help with that request." changes at least 69%.
