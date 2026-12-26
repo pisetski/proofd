@@ -5,14 +5,16 @@ Fix typos and grammar in place, in any macOS app with a Services menu.
 ![Selected text corrected in place](docs/demo.gif)
 
 - **Fixes errors only.** Your tone, language, and Markdown stay as they are.
-- **Keeps formatting.** Bold, italics, and links survive in most apps.
-- **Checks every reply.** Anything but a revision of your text is never pasted.
-- **Needs no new account.** It uses Claude Code, opencode, or a local model.
+- **Checks every reply.** It never pastes one that changes a digit or drops a
+  paragraph, and it blocks most refusals and comments.
+- **Needs no new account.** It uses a local model, Claude Code, or opencode.
+- **Keeps bold, italics, and links** in apps that share them, like Mail, Notes, and
+  Safari.
 
 ## Install
 
-You need macOS 14 or later, and the `claude` or `opencode` CLI or a
-[local model](docs/guide.md#use-a-local-model).
+You need macOS 14 or later, and a [local model](#use-a-local-model) or the `claude`
+or `opencode` CLI.
 
 1. Run the [installer](contrib/install.sh):
 
@@ -26,14 +28,17 @@ You need macOS 14 or later, and the `claude` or `opencode` CLI or a
 3. Give it a shortcut your apps don't already use, like
    <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>,</kbd>
 
-You can also [build it from source](docs/guide.md#build-from-source).
+The app isn't notarized. macOS runs it without a Gatekeeper check because `curl`
+doesn't quarantine downloads. If you'd rather not trust a prebuilt app,
+[build it from source](docs/guide.md#build-from-source).
 
 ## Use
 
 Select text and press your shortcut, or right-click and choose **Services ›
 Proofread Selection**. A badge by the cursor shows when it's done.
 
-Read the result: a model can miss an error or invent one. In most apps,
+Read the result: a model can miss an error, invent one, or change the meaning, and
+proofd can't catch a small change like a dropped "not". In most apps,
 <kbd>Command</kbd> <kbd>Z</kbd> undoes the change.
 
 It works in the terminal, too:
@@ -44,21 +49,39 @@ echo "helo world" | proofd
 
 ## Limitations
 
-- Apps without a Services menu, including many Electron apps, can't use proofd.
-- Chrome, Edge, Microsoft Teams, and other Chromium-based apps lose the
-  selection's bold, italics, and links.
+- Apps without a Services menu can't use proofd.
+- In Firefox and Chromium-based apps, like Chrome, Edge, Slack, and Microsoft Teams,
+  proofd gets only plain text, so the result loses links and mixed styles. For
+  Chromium, keeping them would take Accessibility permission and your clipboard, and
+  proofd uses neither.
 - With nothing selected, some apps, like Firefox, send the whole field.
 
 ## Models
 
 | Model              | Your text goes to          | Time per sentence  |
 | ------------------ | -------------------------- | ------------------ |
+| Local model        | Nowhere, stays on your Mac | 0.5 s              |
 | Claude (default)   | Anthropic                  | 1 s                |
 | Any opencode model | That model's provider      | 2 s plus the model |
-| Local model        | Nowhere, stays on your Mac | 0.5 s              |
 
 Measured on an M1 Pro with Claude Sonnet and Qwen3 4B. The guide explains how to
-[choose a model](docs/guide.md#choose-a-model).
+[choose another model](docs/guide.md#choose-a-model).
+
+### Use a local model
+
+Start the server in [LM Studio](https://lmstudio.ai), then put its address in
+`~/.config/proofd/config.toml`:
+
+```toml
+provider = "openai-compat"
+base_url = "http://localhost:1234/v1"
+model = "qwen/qwen3-4b-2507"
+```
+
+proofd sends no API key, so use a server on your Mac, not a hosted API.
+
+Avoid models that reason, like Gemma 4: they can take longer than the 30 seconds
+the Services menu allows.
 
 ## Privacy
 
@@ -70,8 +93,9 @@ Measured on an M1 Pro with Claude Sonnet and Qwen3 4B. The guide explains how to
 
 ## Why not something else?
 
-- **Harper, LanguageTool, or the macOS spellchecker** are faster and run offline,
-  but miss errors that need context, like "their" for "they're".
+- **Harper and LanguageTool** are faster and can run offline, but miss more errors
+  that need context, like "She entered to the room". See
+  [the comparison](benchmark/results.md).
 - **Apple's Writing Tools** need Apple silicon and a supported language and region.
   proofd runs on any Mac with macOS 14, with a model and prompt you choose.
 - **An Automator Quick Action** loses formatting and pastes whatever the model

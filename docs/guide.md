@@ -35,18 +35,7 @@ opencode saves a session for each request, and proofd deletes it afterwards.
 
 ### Use a local model
 
-Start the server in [LM Studio](https://lmstudio.ai), then use its address:
-
-```toml
-provider = "openai-compat"
-base_url = "http://localhost:1234/v1"
-model = "qwen/qwen3-4b-2507"
-```
-
-proofd sends no API key, so use a server on your Mac, not a hosted API.
-
-Avoid models that reason, like Gemma 4: they can take longer than the 30 seconds
-the Services menu allows.
+See [Use a local model](../README.md#use-a-local-model) in the README.
 
 ## Change the settings
 
@@ -60,7 +49,7 @@ Copy [`prompts/proofread.md`](../prompts/proofread.md) to
 
 The prompt can change what counts as an error, but not turn proofd into a
 rewriter: it rejects a reply that translates the text, cuts much of it, or changes
-its paragraphs.
+its paragraphs or digits.
 
 ## Troubleshooting
 
