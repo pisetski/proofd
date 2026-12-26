@@ -83,18 +83,23 @@ MENU
 }
 
 config_for() {
-    if [[ "$1" != openai-compat ]]; then
-        echo "provider = \"$1\""
-        return
-    fi
-    cat <<'CONFIG'
+    case "$1" in
+        openai-compat) cat <<'CONFIG' ;;
 provider = "openai-compat"
 base_url = "http://localhost:1234/v1"
 
-# Qwen3 4B is recommended.
 # Models that reason first can be too slow.
 model = "qwen/qwen3-4b-2507"
 CONFIG
+        claude) cat <<'CONFIG' ;;
+provider = "claude"
+model = "sonnet"
+CONFIG
+        opencode) cat <<'CONFIG' ;;
+provider = "opencode"
+model = "opencode/glm-5.3-flash#low"
+CONFIG
+    esac
 }
 
 save_config_for() {
@@ -104,9 +109,11 @@ save_config_for() {
         echo "Couldn't save your choice. Put this in $CONFIG_PATH:"
         config_for "$1" | sed 's/^/  /'
     fi
-    if [[ "$1" == openai-compat ]]; then
-        echo "Qwen3 4B is recommended. To use any other local model, change it in that file."
-    fi
+    case "$1" in
+        openai-compat) echo "Qwen3 4B is recommended. To use any other local model, change it in that file." ;;
+        claude) echo "Claude Sonnet is recommended. To use any other Claude model, change it in that file." ;;
+        opencode) echo "GLM-5.3 Flash is recommended. To use any other OpenCode model, change it in that file." ;;
+    esac
 }
 
 set_up_model() {

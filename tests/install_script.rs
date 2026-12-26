@@ -106,49 +106,68 @@ impl Installer {
 }
 
 #[test]
-fn the_chosen_provider_is_saved() {
-    for (answers, provider) in [
-        (&["2"][..], "claude"),
-        (&["3"], "opencode"),
-        (&["9", "claude", "2"], "claude"),
+fn a_choice_saves_the_default_model_of_that_provider_and_says_it_is_a_recommendation() {
+    for (answers, provider, model, message) in [
+        (
+            &[""][..],
+            "openai-compat",
+            "qwen/qwen3-4b-2507",
+            "Qwen3 4B is recommended. To use any other local model, change it in that file.",
+        ),
+        (
+            &["1"],
+            "openai-compat",
+            "qwen/qwen3-4b-2507",
+            "Qwen3 4B is recommended. To use any other local model, change it in that file.",
+        ),
+        (
+            &["2"],
+            "claude",
+            "sonnet",
+            "Claude Sonnet is recommended. To use any other Claude model, change it in that file.",
+        ),
+        (
+            &["3"],
+            "opencode",
+            "opencode/glm-5.3-flash#low",
+            "GLM-5.3 Flash is recommended. To use any other OpenCode model, change it in that file.",
+        ),
+        (
+            &["9", "claude", "2"],
+            "claude",
+            "sonnet",
+            "Claude Sonnet is recommended. To use any other Claude model, change it in that file.",
+        ),
     ] {
         let installer = Installer::new();
 
         let output = installer.set_up_model_answering(answers);
 
         assert!(output.contains(MENU), "answers {answers:?}: {output}");
-        assert_eq!(
-            installer.config(),
-            Some(format!("provider = \"{provider}\"\n")),
-            "answers {answers:?}: {output}"
-        );
-    }
-}
-
-#[test]
-fn choosing_local_saves_every_setting_and_says_the_model_is_a_recommendation() {
-    for answer in ["", "1"] {
-        let installer = Installer::new();
-
-        let output = installer.set_up_model_answering(&[answer]);
-
-        let path = installer.path(".config/proofd/config.toml");
-        assert_eq!(
-            proofd_lib::config::load(Some(&path)).unwrap(),
-            proofd_lib::config::Config::default()
-        );
+        assert!(output.contains(message), "answers {answers:?}: {output}");
         let config = installer.config().unwrap();
         for line in [
-            "provider = \"openai-compat\"",
-            "base_url = \"http://localhost:1234/v1\"",
-            "model = \"qwen/qwen3-4b-2507\"",
+            format!("provider = \"{provider}\""),
+            format!("model = \"{model}\""),
         ] {
             assert!(config.lines().any(|l| l == line), "{config}");
         }
-        assert!(config.contains("# Qwen3 4B is recommended.\n"), "{config}");
         assert!(
-            output.contains("Qwen3 4B is recommended. To use any other local model, change it"),
-            "{output}"
+            !config.contains("recommended"),
+            "an update can't correct a saved recommendation: {config}"
+        );
+        assert_eq!(
+            config.contains("# Models that reason first can be too slow.\n"),
+            provider == "openai-compat",
+            "{config}"
+        );
+
+        let only_provider = installer.path("only-provider.toml");
+        std::fs::write(&only_provider, format!("provider = \"{provider}\"")).unwrap();
+        assert_eq!(
+            proofd_lib::config::load(Some(&installer.path(".config/proofd/config.toml"))).unwrap(),
+            proofd_lib::config::load(Some(&only_provider)).unwrap(),
+            "the installer and proofd recommend different models"
         );
     }
 }
@@ -185,9 +204,10 @@ fn a_config_the_services_menu_cannot_see_does_not_count() {
 
     installer.set_up_model_answering(&["2"]);
 
-    assert_eq!(
-        installer.config().as_deref(),
-        Some("provider = \"claude\"\n")
+    assert!(
+        installer
+            .config()
+            .is_some_and(|config| config.starts_with("provider = \"claude\"\n"))
     );
     assert_eq!(
         std::fs::read_to_string(&terminal_only).unwrap(),

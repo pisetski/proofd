@@ -2,7 +2,6 @@
 # Without this file, proofd uses the local server below.
 
 # A local server, such as LM Studio. proofd sends no API key.
-# Qwen3 4B is recommended.
 provider = "openai-compat"
 base_url = "http://localhost:1234/v1"
 model = "qwen/qwen3-4b-2507"
