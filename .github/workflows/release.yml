@@ -14,6 +14,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - run: cargo test --locked
       - run: bash macos/build.sh dist
       - run: tar -czf "proofd-$(uname -m).tar.gz" -C dist proofd.app
       - uses: actions/upload-artifact@v4
