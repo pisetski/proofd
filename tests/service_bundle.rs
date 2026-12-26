@@ -149,6 +149,25 @@ fn service_host_runs_the_bundled_cli() {
 }
 
 #[test]
+fn installer_turns_on_the_service_by_the_name_macos_gives_it() {
+    let service = proofread_service();
+    let menu_item = service
+        .get("NSMenuItem")
+        .and_then(Value::as_dictionary)
+        .expect("NSMenuItem");
+    let name = format!(
+        "{} - {} - {}",
+        string(&info_plist(), "CFBundleIdentifier"),
+        string(menu_item, "default"),
+        string(&service, "NSMessage"),
+    );
+    assert!(
+        read("contrib/install.sh").contains(&format!("SERVICE=\"{name}\"")),
+        "install.sh must turn on {name:?}"
+    );
+}
+
+#[test]
 fn bundle_version_matches_the_crate() {
     assert_eq!(
         string(&info_plist(), "CFBundleShortVersionString"),

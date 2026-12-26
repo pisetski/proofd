@@ -16,17 +16,16 @@ Fix typos and grammar in place, in any macOS app with a Services menu.
 You need macOS 14 or later, and a [local model](#use-a-local-model) or the `claude`
 or `opencode` CLI.
 
-1. Run the [installer](contrib/install.sh):
+Run the [installer](contrib/install.sh):
 
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/pisetski/proofd/main/contrib/install.sh | bash
-   ```
+```sh
+curl -fsSL https://raw.githubusercontent.com/pisetski/proofd/main/contrib/install.sh | bash
+```
 
-2. Open **System Settings › Keyboard › Keyboard Shortcuts › Services › Text** and
-   turn on **Proofread Selection**.
-
-3. Give it a shortcut your apps don't already use, like
-   <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>,</kbd>
+It turns on **Proofread Selection** with the shortcut <kbd>Control</kbd>
+<kbd>Shift</kbd> <kbd>,</kbd>. Restart apps that were open to use it there. To change
+the shortcut, go to **System Settings › Keyboard › Keyboard Shortcuts › Services ›
+Text**.
 
 The app isn't notarized. macOS runs it without a Gatekeeper check because `curl`
 doesn't quarantine downloads. If you'd rather not trust a prebuilt app,
