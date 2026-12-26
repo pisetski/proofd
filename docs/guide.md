@@ -1,6 +1,6 @@
 # proofd guide
 
-- [Choose a model](#choose-a-model)
+- [Use opencode](#use-opencode)
 - [Change the settings](#change-the-settings)
 - [Change the prompt](#change-the-prompt)
 - [Troubleshooting](#troubleshooting)
@@ -8,19 +8,9 @@
 - [Build from source](#build-from-source)
 - [Uninstall](#uninstall)
 
-## Choose a model
+## Use opencode
 
-proofd uses Claude Sonnet through the `claude` CLI. If only `opencode` is
-installed, it uses that instead.
-
-To choose another model, create `~/.config/proofd/config.toml`:
-
-```toml
-provider = "claude"
-model = "opus"
-```
-
-### Use opencode
+Put this in `~/.config/proofd/config.toml`:
 
 ```toml
 provider = "opencode"
@@ -33,10 +23,6 @@ limit, and its provider
 When you reach the limit, pick another model from `opencode models`.
 
 opencode saves a session for each request, and proofd deletes it afterwards.
-
-### Use a local model
-
-See [Use a local model](../README.md#use-a-local-model) in the README.
 
 ## Change the settings
 
