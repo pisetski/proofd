@@ -1,30 +1,20 @@
-# Copy to ~/.config/proofd/config.toml. Every key is optional, except that
-# openai-compat needs `base_url` and `model`.
-# Without a config file, proofd uses claude, or opencode if only it is installed.
-# An invalid file makes proofd fail with an error instead of falling back.
+# Copy to ~/.config/proofd/config.toml and keep one provider.
+# Without this file, proofd uses claude, or opencode if only that is installed.
 
-# "claude" | "opencode" | "openai-compat"
+# Claude Code
 provider = "claude"
+model = "sonnet"
 
-# claude: an alias like "haiku" or "sonnet", or a full model id. Default "sonnet".
-# opencode: provider/model form. Default "opencode/deepseek-v4.1-flash-free".
-# openai-compat: required; the id your server lists, e.g. "qwen/qwen3-4b-2507".
-# model = "sonnet"
+# opencode
+# provider = "opencode"
+# model = "opencode/deepseek-v4.1-flash-free"
 
-# Path to the provider CLI. Needed only if it is outside PATH, Homebrew,
-# ~/.local/bin, ~/.cargo/bin, ~/.opencode/bin, ~/.bun/bin, ~/.npm-global/bin,
-# ~/.volta/bin, ~/.local/share/mise/shims, ~/.asdf/shims, or the newest node
-# under ~/.nvm or ~/.config/nvm.
-# provider_bin = "~/bin/claude"
-
-# Required for openai-compat. No API key is sent, so use a local server
-# such as LM Studio.
+# A local server, such as LM Studio. proofd sends no API key.
+# provider = "openai-compat"
 # base_url = "http://localhost:1234/v1"
+# model = "qwen/qwen3-4b-2507"
 
-# 1 to 600. From the Services menu the limit is about 30 seconds, because the
-# app you're typing in stops waiting for the result; higher values only apply
-# in the terminal.
-timeout_secs = 25
-
-# Longer selections are refused.
-max_input_chars = 8000
+# Optional
+# provider_bin = "~/bin/claude"  # only if proofd can't find the CLI
+# timeout_secs = 25              # up to 600; the Services menu stops at about 30
+# max_input_chars = 8000         # up to 50000; longer selections are refused

@@ -4,6 +4,7 @@
 - [Change the settings](#change-the-settings)
 - [Change the prompt](#change-the-prompt)
 - [Troubleshooting](#troubleshooting)
+- [How it works](#how-it-works)
 - [Build from source](#build-from-source)
 - [Uninstall](#uninstall)
 
@@ -58,6 +59,7 @@ When something fails, the badge shows a short reason. The details are in
 
 | Badge                | What to try                                                   |
 | -------------------- | ------------------------------------------------------------- |
+| Check proofd config  | Check the log for the setting to fix.                         |
 | Can't start provider | Set `provider_bin` in the config to the full path of the CLI. |
 | Provider error       | Check the log for the cause, such as an expired login.        |
 | Timed out            | Select less text, or use a faster model.                      |
@@ -68,6 +70,40 @@ a browser. Use the installer instead.
 
 **Some text turned into Helvetica Neue.** When a selection mixes styles, that's
 the name macOS gives the system font as it passes text between apps.
+
+## How it works
+
+proofd is two programs in one app:
+
+- **The host**, in Objective-C, is what macOS starts for the Services menu. It reads
+  the selection, shows the badge, and puts the formatting back.
+- **The `proofd` command**, in Rust, gets plain text, asks the model, and checks the
+  reply. It's the same command you can run in the terminal.
+
+macOS delivers a Services request to a running Cocoa app, so the host uses Apple's
+own language and frameworks. As a separate process, `proofd` can hang or crash
+without taking the host with it: the host stops it just before the 30 seconds macOS
+allows are up.
+
+### How it checks a reply
+
+A model can refuse, add a comment, or rewrite the text. proofd compares the reply
+with your selection and pastes it only if:
+
+- the digits are the same, and so is the number of paragraphs
+- it has no more lines than the selection
+- at most 35% of the characters changed
+- it's at most 10% shorter than the selection
+
+Eight characters may always change, because one fix can be a third of a short
+selection. For a text under 12 characters, a second limit of 67% applies, ignoring
+case. It lets "ur" become "You're", but not "yes" become "no".
+
+These limits were chosen by hand, not tuned on data. The
+[benchmark sentences](../benchmark/sentences.txt) suggest there's room on both sides:
+the largest correction changes 22% of the characters, while replacing one of those
+sentences with "I'm sorry, but I can't help with that request." changes at least 69%.
+The check can't catch a small change of meaning, so read the result.
 
 ## Build from source
 
