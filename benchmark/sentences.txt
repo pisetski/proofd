@@ -1,0 +1,60 @@
+The supplier will [recieve|receive] our purchase order tomorrow.
+Could you confirm the [accomodation|accommodation] for the visiting team?
+Please keep the two project folders [seperate|separate] for now.
+We usually hold the review meeting on this [occassion|occasion].
+The new software should improve our working [enviroment|environment].
+The printer needs regular [maintenence|maintenance] to avoid breakdowns.
+I can [definately|definitely] finish the report before Thursday.
+She felt [embarassed|embarrassed] after sending the email to everyone.
+The new training program should [loose|lose] its unnecessary sections.
+Could you [advice|advise] me on which supplier to choose?
+We need to finish the budget before lunch, [than|then|and then] review the forecast.
+Honesty is an important [principal|principle] in our business.
+Your feedback was a wonderful [complement|compliment] to the presentation.
+I bought some envelopes and [stationary|stationery] for the office.
+Please let me know [weather|whether] you can attend tomorrow.
+The courier arrived an hour [passed|past|after] the scheduled delivery time.
+The database stores each item as a [discreet|discrete] record.
+The installation team arrived at the construction [cite|site] early.
+She [don't|doesn't] have access to the shared folder.
+The final versions [was|were] uploaded yesterday.
+Our department [have|has] three new employees.
+Each of the reports [were|was] checked by the manager.
+He [go|goes] to the warehouse every Wednesday.
+I have [saw|seen] that invoice before.
+They [was|were] unable to join the conference call.
+The meeting [have|has] already started.
+This option is [more taller|taller] than the previous model.
+The findings [suggests|suggest] that further testing is necessary.
+We need to [discuss about|discuss] the revised contract tomorrow.
+She has been married [with|to] a software engineer for years.
+The final delivery date depends [of|on] the supplier's availability.
+Could you explain [me the procedure|the procedure to me|the procedure] before we begin?
+Our next planning session is scheduled [in|on|for] Monday.
+Please send me the signed document [until|by] Friday.
+I [am working|have been working|have worked] here since 2020.
+We look forward to [meet|meeting] your colleagues next week.
+She entered [to the room|the room] without knocking.
+My brother [has|is] 30 years old today.
+Please [inform to me|inform me] about any changes to the schedule.
+I [am agree|agree] with your proposal.
+Only after reviewing the figures did Marcus approve the budget.
+Had we known about the delay, we would have booked earlier.
+The equipment, along with its accessories, is stored downstairs.
+Please send the API documentation to Dr. Adebayo before noon.
+Nginx handles the reverse proxy configuration on this server.
+The PostgreSQL migration completed without interrupting existing connections.
+Our Kubernetes cluster uses separate namespaces for each environment.
+Saoirse will coordinate the workshop with the external consultants.
+The meeting notes are in the folder named Q3 Retrospective.
+Whichever option you choose, please document your reasoning carefully.
+What surprised me most was how quickly everyone adapted.
+There are three possible explanations, none of which is particularly convincing.
+The sooner we start, the easier the transition will be.
+Please leave the existing function signatures unchanged.
+I might be late; the train is crawling again.
+Yep, that works for me!
+No worries, I'll pick it up after lunch.
+The report is due tomorrow, not that anyone seems concerned.
+Between you and me, this proposal needs another review.
+Neither the unusual terminology nor the lengthy footnotes bothered the reviewers.
