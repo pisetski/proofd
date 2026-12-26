@@ -20,7 +20,7 @@ pub enum ProofreadError {
     EmptyOutput,
     #[error("provider reply is not a revision of the selection")]
     NotARevision,
-    #[error("provider error: {0}")]
+    #[error(transparent)]
     Provider(#[from] ProviderError),
 }
 
@@ -43,7 +43,7 @@ pub async fn proofread_text<P: Provider>(
     // Models drop the rarer line breaks, like the U+2028 that Shift-Return types in Notes.
     let text = with_plain_line_breaks(selection);
     let prompt = ProofreadPrompt::for_selection(&text);
-    let reply = complete_within(config.timeout(), provider, &prompt).await?;
+    let reply = complete_within(config.timeout, provider, &prompt).await?;
     let reply = with_plain_line_breaks(&reply);
     let revision = strip_wrapping_fence(without_leading_think_block(&reply, &text), &text).trim();
     if revision.is_empty() {
@@ -122,7 +122,7 @@ mod tests {
 
     fn test_config() -> Config {
         Config {
-            timeout_secs: 5,
+            timeout: Duration::from_secs(5),
             max_input_chars: 100,
             ..Config::default()
         }
@@ -335,7 +335,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn slow_provider_times_out() {
         let config = Config {
-            timeout_secs: 1,
+            timeout: Duration::from_secs(1),
             ..test_config()
         };
         let err = proofread_text("text", &config, &SlowProvider)

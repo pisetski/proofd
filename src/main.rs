@@ -1,27 +1,65 @@
-use proofd_lib::proofread::proofread_text;
-use proofd_lib::providers::{AnyProvider, FORGET_SESSIONS_FLAG, forget_sessions};
-use proofd_lib::{config, prompt};
-use std::io::{IsTerminal, Read};
+use proofd_lib::config::{self, ConfigError};
+use proofd_lib::proofread::{ProofreadError, proofread_text};
+use proofd_lib::providers::{AnyProvider, FORGET_SESSIONS_FLAG, ProviderError, forget_sessions};
+use proofd_lib::{paths, prompt};
+use std::ffi::OsString;
+use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
+use thiserror::Error;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 const USAGE: &str = "usage: proofd   (reads text on stdin, writes revised text to stdout)";
-const QUIET_ENOUGH_FOR_EDITOR_FILTERS: &str = "warn";
+const SETTINGS_GUIDE: &str =
+    "https://github.com/pisetski/proofd/blob/main/docs/guide.md#change-the-settings";
+const DEFAULT_LOG_FILTER: &str = "warn";
 
-type Outcome = Result<(), Box<dyn std::error::Error>>;
+#[derive(Debug, Error)]
+enum Failure {
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error(transparent)]
+    Proofread(#[from] ProofreadError),
+    #[error("stopped by {0}")]
+    Stopped(&'static str),
+    #[error("{0}")]
+    ForgetSessions(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+impl Failure {
+    // macos/PillReason.m turns these into the reason the badge shows.
+    fn exit_status(&self) -> u8 {
+        match self {
+            Self::Proofread(ProofreadError::NoText) => 80,
+            Self::Proofread(ProofreadError::TooLarge(..)) => 81,
+            Self::Config(_) => 82,
+            Self::Proofread(ProofreadError::Provider(error)) => match error {
+                ProviderError::Timeout(_) => 83,
+                ProviderError::CannotStart(_) => 84,
+                ProviderError::Unreachable(_) => 85,
+                ProviderError::Failed(_) => 86,
+            },
+            Self::Proofread(ProofreadError::EmptyOutput) => 87,
+            Self::Proofread(ProofreadError::NotARevision) => 88,
+            Self::Stopped(_) | Self::ForgetSessions(_) | Self::Io(_) => 1,
+        }
+    }
+}
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    log_to_stderr_keeping_stdout_for_the_revision();
+    log_to_stderr();
 
-    let args: Vec<String> = std::env::args().collect();
-    let outcome = match args.get(1).map(String::as_str) {
-        None if !std::io::stdin().is_terminal() => proofread_stopping_cleanly_on_signal().await,
-        Some(FORGET_SESSIONS_FLAG) => forget_opencode_sessions_detached_from_proofread(&args[2..]),
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let flag = args.first().map(|arg| arg.to_string_lossy());
+    let outcome = match flag.as_deref() {
+        None if !std::io::stdin().is_terminal() => proofread_stdin().await,
+        Some(FORGET_SESSIONS_FLAG) => forget_opencode_sessions(&args[1..]),
         Some("-h" | "--help") => {
             print_help();
             Ok(())
@@ -37,16 +75,16 @@ async fn main() -> ExitCode {
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("proofd: {e}");
-            ExitCode::FAILURE
+        Err(failure) => {
+            eprintln!("proofd: {failure}");
+            ExitCode::from(failure.exit_status())
         }
     }
 }
 
-fn log_to_stderr_keeping_stdout_for_the_revision() {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(QUIET_ENOUGH_FOR_EDITOR_FILTERS));
+fn log_to_stderr() {
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
@@ -56,7 +94,7 @@ fn log_to_stderr_keeping_stdout_for_the_revision() {
 
 fn print_help() {
     let describe = |path: Option<PathBuf>| match path {
-        Some(path) if path.exists() => path.display().to_string(),
+        Some(path) if paths::is_present(&path) => path.display().to_string(),
         Some(path) => format!("{} (not found, using defaults)", path.display()),
         None => "<no config directory>".to_string(),
     };
@@ -64,55 +102,59 @@ fn print_help() {
     println!();
     println!("config: {}", describe(config::config_path()));
     println!("prompt: {}", describe(prompt::prompt_path()));
-    println!("Both are optional; see https://github.com/pisetski/proofd#configure");
+    println!("Both are optional; see {SETTINGS_GUIDE}");
 }
 
-async fn proofread_stopping_cleanly_on_signal() -> Outcome {
-    let mut terminate = signal(SignalKind::terminate())?;
-    let mut interrupt = signal(SignalKind::interrupt())?;
-    tokio::select! {
-        outcome = proofread_stdin() => outcome,
-        _ = terminate.recv() => Err("stopped by SIGTERM".into()),
-        _ = interrupt.recv() => Err("stopped by SIGINT".into()),
-    }
-}
-
-async fn proofread_stdin() -> Outcome {
+async fn proofread_stdin() -> Result<(), Failure> {
     let config_path = config::config_path();
-    let cfg = config::load(config_path.as_deref())?;
+    let config = config::load(config_path.as_deref())?;
 
+    // Read before the signal handlers replace the default ones, which end a proofd that is waiting.
     let mut selection = String::new();
     std::io::stdin().read_to_string(&mut selection)?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
 
     info!(
-        "proofread start (provider={} model={} config={} input={} chars)",
-        cfg.provider,
-        cfg.model,
+        "proofread start (provider={} config={} input={} chars)",
+        config.provider,
         config_path
             .as_ref()
-            .map(|path| path.display().to_string())
-            .unwrap_or_else(|| "<none>".to_string()),
+            .map_or_else(|| "<none>".to_string(), |path| path.display().to_string()),
         selection.chars().count()
     );
-
-    let provider = AnyProvider::from_config(&cfg);
+    let provider = AnyProvider::from_config(config.provider.clone());
     let started = Instant::now();
-    let revision = proofread_text(&selection, &cfg, &provider).await?;
+    let revision = tokio::select! {
+        revision = proofread_text(&selection, &config, &provider) => revision?,
+        _ = terminate.recv() => return Err(Failure::Stopped("SIGTERM")),
+        _ = interrupt.recv() => return Err(Failure::Stopped("SIGINT")),
+    };
     info!(
         "proofread ok ({} chars) in {}ms",
         revision.chars().count(),
         started.elapsed().as_millis()
     );
-    print!("{revision}");
+
+    let mut stdout = std::io::stdout();
+    stdout.write_all(revision.as_bytes())?;
+    stdout.flush()?;
     Ok(())
 }
 
-fn forget_opencode_sessions_detached_from_proofread(args: &[String]) -> Outcome {
-    let [opencode, sandbox, cutoff_ms] = args else {
-        return Err(
-            format!("usage: proofd {FORGET_SESSIONS_FLAG} <opencode> <dir> <cutoff-ms>").into(),
-        );
+fn forget_opencode_sessions(args: &[OsString]) -> Result<(), Failure> {
+    let usage = || {
+        Failure::ForgetSessions(format!(
+            "usage: proofd {FORGET_SESSIONS_FLAG} <opencode> <dir> <cutoff-ms>"
+        ))
     };
-    forget_sessions(opencode, Path::new(sandbox), cutoff_ms.parse()?)?;
-    Ok(())
+    let [opencode, sandbox, cutoff_ms] = args else {
+        return Err(usage());
+    };
+    let cutoff_ms = cutoff_ms
+        .to_str()
+        .and_then(|ms| ms.parse().ok())
+        .ok_or_else(usage)?;
+    forget_sessions(Path::new(opencode), Path::new(sandbox), cutoff_ms)
+        .map_err(Failure::ForgetSessions)
 }

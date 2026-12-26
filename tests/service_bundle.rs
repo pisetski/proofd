@@ -1,19 +1,37 @@
+#![cfg(target_os = "macos")]
+
 use plist::{Dictionary, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::LazyLock;
 
-mod common;
+static APP: LazyLock<PathBuf> = LazyLock::new(|| {
+    let out_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bundle");
+    let built = Command::new("bash")
+        .arg(repo_file("macos/build.sh"))
+        .arg(&out_dir)
+        .env("PROOFD_BIN", env!("CARGO_BIN_EXE_proofd"))
+        .output()
+        .unwrap();
+    assert_succeeded(&built);
+    out_dir.join("proofd.app")
+});
 
-use common::HOST_SOURCES;
+fn repo_file(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
+}
 
-fn read(rel: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+fn assert_succeeded(out: &Output) {
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 fn info_plist() -> Dictionary {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("macos/Info.plist");
-    Value::from_file(&path)
-        .unwrap_or_else(|e| panic!("parse {}: {e}", path.display()))
+    Value::from_file(APP.join("Contents/Info.plist"))
+        .unwrap()
         .into_dictionary()
         .expect("Info.plist root must be a dict")
 }
@@ -24,79 +42,47 @@ fn string<'a>(dict: &'a Dictionary, key: &str) -> &'a str {
         .unwrap_or_else(|| panic!("missing string key {key}"))
 }
 
-fn strings(dict: &Dictionary, key: &str) -> Vec<String> {
-    dict.get(key)
-        .and_then(Value::as_array)
-        .unwrap_or_else(|| panic!("missing array key {key}"))
-        .iter()
-        .map(|v| v.as_string().expect("array of strings").to_string())
-        .collect()
-}
-
 fn proofread_service() -> Dictionary {
-    let plist = info_plist();
-    let services = plist
+    info_plist()
         .get("NSServices")
         .and_then(Value::as_array)
-        .expect("NSServices array");
-    services
-        .iter()
-        .filter_map(Value::as_dictionary)
-        .find(|s| {
-            s.get("NSMenuItem")
-                .and_then(Value::as_dictionary)
-                .map(|m| string(m, "default") == "Proofread Selection")
-                .unwrap_or(false)
-        })
+        .and_then(|services| services.first())
+        .and_then(Value::as_dictionary)
         .cloned()
-        .expect("a service with menu item \"Proofread Selection\"")
-}
-
-fn first_objc_string_literal_after<'a>(source: &'a str, anchor: &str) -> &'a str {
-    let start = source
-        .find(anchor)
-        .unwrap_or_else(|| panic!("{anchor} not found in ServiceHost.m"));
-    let rest = &source[start..];
-    let open = rest.find("@\"").expect("ObjC string literal") + 2;
-    let close = rest[open..].find('"').expect("closing quote") + open;
-    &rest[open..close]
+        .expect("a service in NSServices")
 }
 
 #[test]
-fn ns_message_is_bare_selector_name() {
-    let service = proofread_service();
-    let message = string(&service, "NSMessage");
-    assert!(
-        !message.contains(':'),
-        "NSMessage {message:?} must not contain ':'; AppKit appends \
-         \":userData:error:\" itself, so it would look for {message}:userData:error:"
-    );
+fn the_app_is_signed_and_starts_a_host_that_is_in_it() {
+    let info = info_plist();
+    let host = APP
+        .join("Contents/MacOS")
+        .join(string(&info, "CFBundleExecutable"));
+
+    assert!(host.is_file(), "missing {}", host.display());
+    assert_eq!(string(&info, "CFBundlePackageType"), "APPL");
+    let verified = Command::new("codesign")
+        .args(["--verify", "--deep", "--strict"])
+        .arg(&*APP)
+        .output()
+        .unwrap();
+    assert_succeeded(&verified);
 }
 
 #[test]
-fn service_host_implements_ns_message_selector() {
-    let service = proofread_service();
-    let message = string(&service, "NSMessage");
-    let source = read("macos/ServiceHost.m");
-    let signature = format!(
-        "- (void){message}:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {{"
-    );
-    assert!(
-        source.contains(&signature),
-        "ServiceHost.m has no implementation of {message}:userData:error: \
-         (expected `{signature}`)"
-    );
-}
+fn the_app_contains_a_working_proofd_of_its_own_version() {
+    let out = Command::new(APP.join("Contents/MacOS/proofd"))
+        .arg("--version")
+        .output()
+        .unwrap();
 
-#[test]
-fn port_name_matches_registered_provider() {
-    let service = proofread_service();
-    let port = string(&service, "NSPortName");
-    let source = read("macos/ServiceHost.m");
-    let registered = first_objc_string_literal_after(&source, "NSRegisterServicesProvider(");
     assert_eq!(
-        port, registered,
-        "NSPortName vs NSRegisterServicesProvider name"
+        String::from_utf8_lossy(&out.stdout),
+        format!(
+            "proofd {}\n",
+            string(&info_plist(), "CFBundleShortVersionString")
+        ),
+        "bump macos/Info.plist along with Cargo.toml"
     );
 }
 
@@ -104,48 +90,14 @@ fn port_name_matches_registered_provider() {
 fn service_sends_and_returns_plain_and_rich_text() {
     let service = proofread_service();
     for key in ["NSSendTypes", "NSReturnTypes"] {
-        let types = strings(&service, key);
+        let types = service.get(key).and_then(Value::as_array).expect(key);
         for wanted in ["NSStringPboardType", "NSRTFPboardType"] {
             assert!(
-                types.iter().any(|t| t == wanted),
+                types.iter().any(|t| t.as_string() == Some(wanted)),
                 "{key} must include {wanted}, got {types:?}"
             );
         }
     }
-}
-
-#[test]
-fn build_compiles_every_host_source() {
-    let build = read("macos/build.sh");
-    for source in HOST_SOURCES {
-        assert!(
-            build.contains(&format!("\"$SCRIPT_DIR/{source}\"")),
-            "build.sh must compile {source}"
-        );
-    }
-}
-
-#[test]
-fn bundle_executable_matches_build_output() {
-    let plist = info_plist();
-    let executable = string(&plist, "CFBundleExecutable");
-    let build = read("macos/build.sh");
-    assert!(
-        build.contains(&format!("$BIN_DIR/{executable}\"")),
-        "build.sh must compile to Contents/MacOS/{executable}"
-    );
-    assert_eq!(string(&plist, "CFBundlePackageType"), "APPL");
-}
-
-#[test]
-fn service_host_runs_the_bundled_cli() {
-    let build = read("macos/build.sh");
-    let source = read("macos/ServiceHost.m");
-    let looked_up = first_objc_string_literal_after(&source, "pathForAuxiliaryExecutable:");
-    assert!(
-        build.contains(&format!("\"$BIN_DIR/{looked_up}\"")),
-        "build.sh must copy the CLI to Contents/MacOS/{looked_up}, where ServiceHost.m looks for it"
-    );
 }
 
 #[test]
@@ -155,23 +107,26 @@ fn installer_turns_on_the_service_by_the_name_macos_gives_it() {
         .get("NSMenuItem")
         .and_then(Value::as_dictionary)
         .expect("NSMenuItem");
-    let name = format!(
-        "{} - {} - {}",
-        string(&info_plist(), "CFBundleIdentifier"),
-        string(menu_item, "default"),
-        string(&service, "NSMessage"),
-    );
-    assert!(
-        read("contrib/install.sh").contains(&format!("SERVICE=\"{name}\"")),
-        "install.sh must turn on {name:?}"
-    );
-}
+    let installer = std::fs::read_to_string(repo_file("contrib/install.sh")).unwrap();
+    let definitions = installer
+        .trim_end()
+        .strip_suffix("main \"$@\"")
+        .expect("install.sh ends by running main");
 
-#[test]
-fn bundle_version_matches_the_crate() {
+    let out = Command::new("bash")
+        .arg("-c")
+        .arg(format!("{definitions}\nprintf %s \"$SERVICE\""))
+        .output()
+        .unwrap();
+
+    assert_succeeded(&out);
     assert_eq!(
-        string(&info_plist(), "CFBundleShortVersionString"),
-        env!("CARGO_PKG_VERSION"),
-        "bump macos/Info.plist along with Cargo.toml"
+        String::from_utf8_lossy(&out.stdout),
+        format!(
+            "{} - {} - {}",
+            string(&info_plist(), "CFBundleIdentifier"),
+            string(menu_item, "default"),
+            string(&service, "NSMessage"),
+        )
     );
 }

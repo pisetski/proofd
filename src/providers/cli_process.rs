@@ -1,21 +1,21 @@
 use super::ProviderError;
 use super::cli_resolver::path_for_child;
+use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
-use std::sync::OnceLock;
 use std::time::Instant;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStderr, ChildStdin, Command};
 
 pub(super) struct CliInvocation<'a> {
     pub name: &'a str,
-    pub program: &'a str,
-    pub args: &'a [String],
+    pub program: &'a Path,
+    pub args: &'a [OsString],
     pub env: &'a [(&'a str, &'a str)],
     pub stdin_text: &'a str,
-    pub cwd: Option<&'a Path>,
+    pub cwd: &'a Path,
     pub fatal_stderr_line: fn(&str) -> Option<String>,
 }
 
@@ -31,16 +31,14 @@ pub(super) async fn run_cli(cli: CliInvocation<'_>) -> Result<String, ProviderEr
         .args(cli.args)
         .env("PATH", path_for_child(cli.program))
         .envs(cli.env.iter().copied())
+        .current_dir(cli.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    if let Some(dir) = cli.cwd {
-        command.current_dir(dir);
-    }
-    let mut child = command
-        .spawn()
-        .map_err(|e| transport_error(&format!("spawn {name} ({})", cli.program), e))?;
+    let mut child = command.spawn().map_err(|e| {
+        ProviderError::CannotStart(format!("spawn {name} ({}): {e}", cli.program.display()))
+    })?;
     let stdin = child.stdin.take().expect("stdin is piped");
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr = child.stderr.take().expect("stderr is piped");
@@ -53,7 +51,7 @@ pub(super) async fn run_cli(cli: CliInvocation<'_>) -> Result<String, ProviderEr
             child
                 .wait()
                 .await
-                .map_err(|e| transport_error(&format!("wait {name}"), e))
+                .map_err(|e| io_failure(&format!("wait {name}"), e))
         },
     )?;
     tracing::debug!("{name} took {}ms", started.elapsed().as_millis());
@@ -63,8 +61,8 @@ pub(super) async fn run_cli(cli: CliInvocation<'_>) -> Result<String, ProviderEr
     Ok(String::from_utf8_lossy(&stdout).into_owned())
 }
 
-fn transport_error(action: &str, error: std::io::Error) -> ProviderError {
-    ProviderError::Transport(format!("{action}: {error}"))
+fn io_failure(action: &str, error: std::io::Error) -> ProviderError {
+    ProviderError::Failed(format!("{action}: {error}"))
 }
 
 async fn write_then_close_tolerating_early_exit(
@@ -76,7 +74,7 @@ async fn write_then_close_tolerating_early_exit(
     drop(stdin);
     match written {
         Err(e) if e.kind() != ErrorKind::BrokenPipe => {
-            Err(transport_error(&format!("write {name} stdin"), e))
+            Err(io_failure(&format!("write {name} stdin"), e))
         }
         _ => Ok(()),
     }
@@ -91,7 +89,7 @@ async fn read_to_end(
     stream
         .read_to_end(&mut bytes)
         .await
-        .map_err(|e| transport_error(&format!("read {name} {stream_name}"), e))?;
+        .map_err(|e| io_failure(&format!("read {name} {stream_name}"), e))?;
     Ok(bytes)
 }
 
@@ -108,7 +106,7 @@ async fn collect_stderr_failing_on_fatal_line(
         let read = reader
             .read_until(b'\n', &mut line)
             .await
-            .map_err(|e| transport_error(&format!("read {name} stderr"), e))?;
+            .map_err(|e| io_failure(&format!("read {name} stderr"), e))?;
         if read == 0 {
             return Ok(collected);
         }
@@ -134,41 +132,18 @@ fn exit_failure(name: &str, status: ExitStatus, stderr: &str) -> String {
     }
 }
 
-pub(super) fn cwd_without_project_context() -> Option<PathBuf> {
-    static EMPTY_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    EMPTY_DIR
-        .get_or_init(|| {
-            let cache = dirs::cache_dir().unwrap_or_else(std::env::temp_dir);
-            let dir = cache.join("proofd").join("cli-sandbox");
-            match std::fs::create_dir_all(&dir) {
-                Ok(()) => Some(dir),
-                Err(e) => {
-                    tracing::warn!("cli sandbox unavailable at {}: {e}", dir.display());
-                    None
-                }
-            }
-        })
-        .clone()
+pub(super) fn empty_working_dir() -> Result<PathBuf, ProviderError> {
+    let cache = dirs::cache_dir().unwrap_or_else(std::env::temp_dir);
+    let dir = cache.join("proofd").join("cli-sandbox");
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        ProviderError::CannotStart(format!("no empty folder for it at {}: {e}", dir.display()))
+    })?;
+    Ok(dir)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn cli_cwd_is_stable_and_free_of_skills_and_project_files() {
-        let a = cwd_without_project_context().expect("sandbox must exist in test env");
-        let b = cwd_without_project_context().expect("sandbox must be cached");
-        assert_eq!(a, b);
-        assert!(a.is_dir(), "got: {}", a.display());
-        for entry in ["AGENTS.md", "SKILL.md", "skills", ".opencode"] {
-            assert!(
-                !a.join(entry).exists(),
-                "sandbox contaminated: {}",
-                a.join(entry).display()
-            );
-        }
-    }
 
     #[test]
     fn exit_failure_names_the_code_and_omits_empty_stderr() {

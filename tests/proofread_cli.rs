@@ -1,11 +1,13 @@
 #![cfg(unix)]
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::LazyLock;
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 struct FakeHome {
@@ -107,6 +109,27 @@ struct RecordedRequest {
     body: String,
 }
 
+const REQUEST_DEADLINE: Duration = Duration::from_secs(5);
+
+fn accept_within(listener: &TcpListener, deadline: Duration) -> TcpStream {
+    listener.set_nonblocking(true).unwrap();
+    let started = Instant::now();
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                stream.set_nonblocking(false).unwrap();
+                stream.set_read_timeout(Some(deadline)).unwrap();
+                return stream;
+            }
+            Err(e) if e.kind() != ErrorKind::WouldBlock => panic!("accept: {e}"),
+            Err(_) if started.elapsed() > deadline => {
+                panic!("proofd sent no request within {deadline:?}")
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+}
+
 fn serve_one_request(status: &str, body: &str) -> (String, JoinHandle<RecordedRequest>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -115,7 +138,7 @@ fn serve_one_request(status: &str, body: &str) -> (String, JoinHandle<RecordedRe
         body.len()
     );
     let handle = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
+        let mut stream = accept_within(&listener, REQUEST_DEADLINE);
         let mut reader = BufReader::new(stream.try_clone().unwrap());
         let mut head = String::new();
         loop {
@@ -182,7 +205,7 @@ fn provider_failure_exits_nonzero_with_empty_stdout() {
 
     let out = home.proofread("some text");
 
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(failure_pill_shown_for(&out), "Provider error");
     assert_eq!(text(&out.stdout), "", "nothing may be pasted on failure");
     assert!(
         text(&out.stderr).contains("key expired"),
@@ -248,7 +271,7 @@ fn version_flag_prints_version() {
 fn config_error_is_reported_once_in_plain_words() {
     let out = FakeHome::with_config("timeout_secs = 0").proofread("some text");
 
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(failure_pill_shown_for(&out), "Check proofd config");
     let stderr = text(&out.stderr);
     assert!(
         stderr.starts_with("proofd: invalid config at "),
@@ -297,10 +320,10 @@ fn wait_for_deleted_sessions(home: &FakeHome) -> Vec<String> {
     let path = home.path("deleted.txt");
     for _ in 0..100 {
         if path.exists() {
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            std::thread::sleep(Duration::from_millis(100));
             return lines(path);
         }
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(50));
     }
     Vec::new()
 }
@@ -394,7 +417,7 @@ fn opencode_sessions_in_the_sandbox_are_deleted_after_success_failure_and_timeou
 
 fn eventually(condition: impl Fn() -> bool) -> bool {
     (0..100).any(|_| {
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(50));
         condition()
     })
 }
@@ -568,15 +591,14 @@ fn opencode_rejected_request_fails_at_once_instead_of_retrying_until_timeout() {
         "timeout_secs = 20",
     );
 
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let out = home.proofread("some text");
 
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(5),
+        started.elapsed() < Duration::from_secs(5),
         "waited {:?} for the timeout",
         started.elapsed()
     );
-    assert_eq!(out.status.code(), Some(1));
     assert_eq!(text(&out.stdout), "");
     let stderr = text(&out.stderr);
     assert!(
@@ -598,7 +620,7 @@ fn opencode_failure_reports_its_stderr() {
 
     let out = home.proofread("some text");
 
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(failure_pill_shown_for(&out), "Provider error");
     assert_eq!(text(&out.stdout), "");
     assert!(
         text(&out.stderr).contains("model not found"),
@@ -735,7 +757,6 @@ fn a_reply_the_server_cut_off_is_a_failure_not_a_correction() {
     let out =
         proofread_with_local_server_replying("this are a sentense", "This is a sent", "length");
 
-    assert_eq!(out.status.code(), Some(1));
     assert_eq!(text(&out.stdout), "");
     assert!(
         text(&out.stderr).contains("reply was cut off"),
@@ -780,7 +801,6 @@ fn replies_that_are_not_a_revision_are_failures_with_nothing_printed() {
     for (selection, reply) in cases {
         let out = proofread_with_local_server_replying(selection, reply, "stop");
 
-        assert_eq!(out.status.code(), Some(1), "reply {reply:?}");
         assert_eq!(text(&out.stdout), "", "reply {reply:?}");
         assert_eq!(failure_pill_shown_for(&out), "Unexpected reply");
     }
@@ -794,7 +814,7 @@ fn openai_compat_http_error_reports_server_message() {
     let out = home.proofread("some text");
     server.join().unwrap();
 
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(failure_pill_shown_for(&out), "Provider error");
     assert_eq!(text(&out.stdout), "");
     let stderr = text(&out.stderr);
     assert!(stderr.contains("500"), "stderr: {stderr}");
@@ -809,7 +829,7 @@ fn openai_compat_reply_without_content_is_an_error() {
     let out = home.proofread("some text");
     server.join().unwrap();
 
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(failure_pill_shown_for(&out), "Empty response");
     assert_eq!(text(&out.stdout), "");
 }
 
@@ -839,36 +859,32 @@ fn selection_and_result_never_reach_service_log_or_world_readable_argv() {
     );
 }
 
-fn service_host_failure_pill_table() -> Vec<(String, String)> {
-    let source = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("macos/ServiceHost.m"),
-    )
-    .unwrap();
-    let table_start = source.find("*reasons = @[").expect("reason table");
-    let table = &source[table_start..];
-    let table = &table[..table.find("];").unwrap()];
-    table
-        .lines()
-        .filter_map(|line| {
-            let entry = line.trim().strip_prefix("@[@\"")?.strip_suffix("\"],")?;
-            let (prefix, reason) = entry.split_once("\", @\"")?;
-            Some((prefix.to_string(), reason.to_string()))
-        })
-        .collect()
-}
+static PILL_REASON: LazyLock<PathBuf> = LazyLock::new(|| {
+    let macos = Path::new(env!("CARGO_MANIFEST_DIR")).join("macos");
+    let binary = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pill_reason");
+    let compiled = Command::new("clang")
+        .args(["-fobjc-arc", "-framework", "Foundation"])
+        .arg(macos.join("PillReason.m"))
+        .arg(macos.join("tests/pill_reason.m"))
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "clang failed:\n{}",
+        text(&compiled.stderr)
+    );
+    binary
+});
 
 fn failure_pill_shown_for(out: &Output) -> String {
-    let stderr = text(&out.stderr);
-    let message = stderr
-        .lines()
-        .rev()
-        .find_map(|line| line.strip_prefix("proofd: "))
-        .unwrap_or_else(|| panic!("no `proofd: ` line in stderr: {stderr}"));
-    service_host_failure_pill_table()
-        .into_iter()
-        .find(|(prefix, _)| message.starts_with(prefix.as_str()))
-        .map(|(_, reason)| reason)
-        .unwrap_or_else(|| "Proofread failed".to_string())
+    let status = out.status.code().expect("proofd exits by itself");
+    let reason = Command::new(&*PILL_REASON)
+        .arg(status.to_string())
+        .output()
+        .unwrap();
+    text(&reason.stdout)
 }
 
 #[test]
@@ -957,4 +973,177 @@ fn every_proofd_error_gets_its_own_failure_pill() {
         );
     }
     http_error_server.join().unwrap();
+}
+
+fn home_with_claude_on_path_and_config_dir(set_up: impl Fn(&FakeHome)) -> (FakeHome, String) {
+    let home = FakeHome {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    write_executable(
+        home.path("bin/claude"),
+        "#!/bin/sh\ntouch \"$HOME/called\"\ncat >/dev/null\necho hello\n",
+    );
+    std::fs::create_dir_all(home.path("xdg")).unwrap();
+    set_up(&home);
+    let path = format!("{}:{GUI_APP_PATH}", home.path("bin").display());
+    (home, path)
+}
+
+fn assert_unreadable_config_never_falls_back_to_claude(set_up: impl Fn(&FakeHome)) {
+    let (home, path) = home_with_claude_on_path_and_config_dir(set_up);
+
+    let out = home.proofread_with_env("helo", &[("PATH", &path)]);
+
+    assert!(!home.path("called").exists(), "claude got the text");
+    assert!(
+        text(&out.stderr).starts_with("proofd: failed to read config at "),
+        "stderr: {}",
+        text(&out.stderr)
+    );
+    assert_eq!(failure_pill_shown_for(&out), "Check proofd config");
+}
+
+#[test]
+fn a_broken_link_to_the_config_never_falls_back_to_claude() {
+    assert_unreadable_config_never_falls_back_to_claude(|home| {
+        std::fs::create_dir(home.path("xdg/proofd")).unwrap();
+        symlink(home.path("gone"), home.path("xdg/proofd/config.toml")).unwrap();
+    });
+}
+
+#[test]
+fn a_broken_link_to_the_config_folder_never_falls_back_to_claude() {
+    assert_unreadable_config_never_falls_back_to_claude(|home| {
+        symlink(home.path("gone"), home.path("xdg/proofd")).unwrap();
+    });
+}
+
+#[test]
+fn a_locked_config_folder_never_falls_back_to_claude() {
+    assert_unreadable_config_never_falls_back_to_claude(|home| {
+        let folder = home.path("xdg/proofd");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+    });
+}
+
+#[test]
+fn a_missing_config_still_uses_the_defaults() {
+    let (home, path) = home_with_claude_on_path_and_config_dir(|_| {});
+
+    let out = home.proofread_with_env("helo", &[("PATH", &path)]);
+
+    assert_eq!(text(&out.stdout), "hello", "stderr: {}", text(&out.stderr));
+}
+
+#[test]
+fn the_provider_runs_in_an_empty_folder() {
+    let home = FakeHome::with_claude_stub(
+        "pwd > \"$HOME/cwd.txt\"\nls -A > \"$HOME/files.txt\"\ncat >/dev/null\necho Fixed.",
+    );
+
+    home.proofread("fixd");
+
+    let cwd = lines(home.path("cwd.txt")).remove(0);
+    assert!(cwd.ends_with("proofd/cli-sandbox"), "cwd: {cwd}");
+    assert_eq!(lines(home.path("files.txt")), Vec::<String>::new());
+}
+
+#[test]
+fn without_its_empty_folder_the_provider_does_not_run() {
+    for provider in ["claude", "opencode"] {
+        let home = FakeHome::with_cli_stub(provider, "m", "touch \"$HOME/called\"", "");
+        std::fs::create_dir(home.path("Library")).unwrap();
+        std::fs::write(home.path("Library/Caches"), "a file, not a folder").unwrap();
+
+        let out = home.proofread("some text");
+
+        assert!(!out.status.success(), "{provider}");
+        assert!(!home.path("called").exists(), "{provider} ran");
+        assert!(
+            text(&out.stderr).contains("Library/Caches/proofd/cli-sandbox"),
+            "stderr: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+// SIGTERM only: a test run started in the background ignores SIGINT, and so does its proofd.
+#[test]
+fn a_signal_stops_proofd_while_it_waits_for_input() {
+    let home = FakeHome::with_claude_stub("exit 1");
+    let mut proofd = Command::new(env!("CARGO_BIN_EXE_proofd"))
+        .env("HOME", home.dir.path())
+        .env("XDG_CONFIG_HOME", home.path("xdg"))
+        .stdin(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let _guard = KillProcessOnDrop(proofd.id().to_string());
+    std::thread::sleep(Duration::from_millis(300));
+
+    send_signal("-TERM", &proofd.id().to_string());
+
+    let stopped = (0..40).any(|_| {
+        std::thread::sleep(Duration::from_millis(50));
+        proofd.try_wait().unwrap().is_some()
+    });
+    assert!(stopped, "still waiting for input");
+}
+
+#[test]
+fn a_reader_that_went_away_is_an_error_not_a_crash() {
+    let home = FakeHome::with_claude_stub("cat >/dev/null\nsleep 0.3\necho Fixed.");
+    let mut proofd = home.spawn_proofread("fixd", &[]);
+    drop(proofd.stdout.take());
+
+    let out = proofd.wait_with_output().unwrap();
+
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = text(&out.stderr);
+    assert!(stderr.starts_with("proofd: "), "stderr: {stderr}");
+    assert_eq!(stderr.lines().count(), 1, "stderr: {stderr}");
+}
+
+#[test]
+fn help_links_to_the_settings_in_the_guide() {
+    let out = Command::new(env!("CARGO_BIN_EXE_proofd"))
+        .arg("--help")
+        .output()
+        .unwrap();
+
+    let help = text(&out.stdout);
+    assert!(
+        help.contains("/docs/guide.md#change-the-settings"),
+        "help: {help}"
+    );
+    assert!(include_str!("../docs/guide.md").contains("\n## Change the settings\n"));
+}
+
+#[test]
+fn a_custom_prompt_replaces_the_built_in_instructions() {
+    let home = FakeHome::with_claude_stub(
+        "printf '%s\\n' \"$@\" > \"$HOME/args.txt\"\ncat >/dev/null\necho Fixed.",
+    );
+    std::fs::write(home.path("xdg/proofd/proofread.md"), "Fix spelling only.").unwrap();
+
+    home.proofread("fixd");
+
+    let args = std::fs::read_to_string(home.path("args.txt")).unwrap();
+    assert!(args.contains("Fix spelling only."), "args: {args}");
+    assert!(!args.contains("You are a careful proofreader"), "{args}");
+    assert!(args.contains("Return ONLY the corrected text."), "{args}");
+}
+
+#[test]
+fn provider_bin_may_start_with_a_tilde() {
+    let home = FakeHome::with_config("provider_bin = \"~/tools/claude\"");
+    write_executable(
+        home.path("tools/claude"),
+        "#!/bin/sh\ncat >/dev/null\necho Fixed.\n",
+    );
+
+    let out = home.proofread("fixd");
+
+    assert_eq!(text(&out.stdout), "Fixed.", "stderr: {}", text(&out.stderr));
 }

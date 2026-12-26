@@ -10,14 +10,14 @@ pub const FORGET_SESSIONS_FLAG: &str = "--forget-opencode-sessions";
 const SERVICE_LOG_IN_HOME: &str = "Library/Logs/proofd-service.log";
 
 pub(super) struct ForgetSessionsOnDrop {
-    opencode: String,
+    opencode: PathBuf,
     sandbox: PathBuf,
 }
 
 impl ForgetSessionsOnDrop {
-    pub(super) fn new(opencode: &str, sandbox: &Path) -> Self {
+    pub(super) fn new(opencode: &Path, sandbox: &Path) -> Self {
         Self {
-            opencode: opencode.to_string(),
+            opencode: opencode.to_path_buf(),
             sandbox: sandbox.to_path_buf(),
         }
     }
@@ -31,7 +31,7 @@ impl Drop for ForgetSessionsOnDrop {
     }
 }
 
-fn spawn_detached_forget(opencode: &str, sandbox: &Path, cutoff_ms: u128) -> std::io::Result<()> {
+fn spawn_detached_forget(opencode: &Path, sandbox: &Path, cutoff_ms: u128) -> std::io::Result<()> {
     Command::new(std::env::current_exe()?)
         .arg(FORGET_SESSIONS_FLAG)
         .arg(opencode)
@@ -58,7 +58,7 @@ fn now_ms() -> u128 {
         .unwrap_or_default()
 }
 
-pub fn forget_sessions(opencode: &str, sandbox: &Path, cutoff_ms: u128) -> Result<(), String> {
+pub fn forget_sessions(opencode: &Path, sandbox: &Path, cutoff_ms: u128) -> Result<(), String> {
     let list = Command::new(opencode)
         .args(["session", "list", "--format", "json"])
         .env("PATH", path_for_child(opencode))
@@ -83,7 +83,7 @@ pub fn forget_sessions(opencode: &str, sandbox: &Path, cutoff_ms: u128) -> Resul
     Err(failures.join("; "))
 }
 
-fn delete_session(opencode: &str, sandbox: &Path, id: &str) -> Result<(), String> {
+fn delete_session(opencode: &Path, sandbox: &Path, id: &str) -> Result<(), String> {
     let deleted = Command::new(opencode)
         .args(["session", "delete", id])
         .env("PATH", path_for_child(opencode))

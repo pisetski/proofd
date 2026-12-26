@@ -1,7 +1,8 @@
-use super::cli_process::{CliInvocation, cwd_without_project_context, run_cli};
+use super::cli_process::{CliInvocation, empty_working_dir, run_cli};
 use super::cli_resolver::resolve_cli;
 use super::opencode_sessions::ForgetSessionsOnDrop;
 use super::{Provider, ProviderError};
+use std::ffi::OsString;
 use std::path::Path;
 
 const NAME: &str = "opencode";
@@ -18,18 +19,16 @@ pub struct OpencodeCli {
 impl Provider for OpencodeCli {
     async fn complete(&self, system: &str, user: &str) -> Result<String, ProviderError> {
         let program = resolve_cli(self.bin.as_deref(), NAME)?;
-        let sandbox = cwd_without_project_context();
-        let _forget_sessions = sandbox
-            .as_deref()
-            .map(|dir| ForgetSessionsOnDrop::new(&program, dir));
+        let sandbox = empty_working_dir()?;
+        let _forget_sessions = ForgetSessionsOnDrop::new(&program, &sandbox);
         let config = tool_less_agent_config(system);
         let stdout = run_cli(CliInvocation {
             name: NAME,
             program: &program,
-            args: &run_args(&self.model, sandbox.as_deref()),
+            args: &run_args(&self.model, &sandbox),
             env: &isolated_env(&config),
             stdin_text: user,
-            cwd: sandbox.as_deref(),
+            cwd: &sandbox,
             fatal_stderr_line: rejected_request_reason,
         })
         .await?;
@@ -37,8 +36,8 @@ impl Provider for OpencodeCli {
     }
 }
 
-fn run_args(model: &str, sandbox: Option<&Path>) -> Vec<String> {
-    let mut args: Vec<String> = [
+fn run_args(model: &str, sandbox: &Path) -> Vec<OsString> {
+    [
         "run",
         "--pure",
         "--agent",
@@ -50,12 +49,10 @@ fn run_args(model: &str, sandbox: Option<&Path>) -> Vec<String> {
     ]
     .into_iter()
     .chain(PRINT_ERROR_LOGS_TO_STDERR)
-    .map(String::from)
-    .collect();
-    if let Some(dir) = sandbox {
-        args.extend(["--dir".to_string(), dir.display().to_string()]);
-    }
-    args
+    .chain(["--dir"])
+    .map(OsString::from)
+    .chain([sandbox.into()])
+    .collect()
 }
 
 // The selection is untrusted: text saying "run this command" must have no tool to run it with.
@@ -112,13 +109,13 @@ mod tests {
 
     #[test]
     fn args_select_the_locked_down_agent_and_json_output() {
-        let args = run_args("opencode/m", Some(Path::new("/sandbox")));
+        let args = run_args("opencode/m", Path::new("/sandbox"));
         let has_pair = |flag: &str, value: &str| {
             args.windows(2)
                 .any(|pair| pair[0] == flag && pair[1] == value)
         };
         assert_eq!(args[0], "run");
-        assert!(args.contains(&"--pure".to_string()));
+        assert!(args.contains(&"--pure".into()));
         assert!(has_pair("--agent", LOCKED_DOWN_AGENT));
         assert!(has_pair("--model", "opencode/m"));
         assert!(has_pair("--format", "json"));

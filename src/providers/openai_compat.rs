@@ -13,7 +13,7 @@ pub struct OpenAICompat {
 impl Provider for OpenAICompat {
     async fn complete(&self, system: &str, user: &str) -> Result<String, ProviderError> {
         let total = Instant::now();
-        let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
+        let url = format!("{}/chat/completions", self.base_url);
         let body = serde_json::json!({
             "model": self.model,
             "messages": [
@@ -29,7 +29,7 @@ impl Provider for OpenAICompat {
             .json(&body)
             .send()
             .await
-            .map_err(|e| ProviderError::Transport(format!("openai-compat request: {e}")))?;
+            .map_err(|e| ProviderError::Unreachable(format!("openai-compat request: {e}")))?;
         let send_ms = send.elapsed().as_millis();
         if !resp.status().is_success() {
             let status = resp.status();
@@ -43,7 +43,7 @@ impl Provider for OpenAICompat {
         let value: serde_json::Value = resp
             .json()
             .await
-            .map_err(|e| ProviderError::Transport(format!("openai-compat decode: {e}")))?;
+            .map_err(|e| ProviderError::Unreachable(format!("openai-compat decode: {e}")))?;
         tracing::debug!(
             "openai-compat timings send={send_ms}ms decode={}ms total={}ms model={}",
             decode.elapsed().as_millis(),

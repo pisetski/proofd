@@ -1,7 +1,6 @@
-#pragma clang diagnostic ignored "-Wnullability-completeness"
-#define main serviceHostMain
-#include "../ServiceHost.m"
-#undef main
+#import "../BusyIndicator.h"
+#import "../ProofreadService.h"
+#import "../ServiceLog.h"
 
 static int failures = 0;
 
@@ -57,8 +56,19 @@ static void expectSelectionKept(NSString *selection, NSString *outcome) {
     expect([shownOutcome isEqualToString:outcome], [NSString stringWithFormat:@"%@: showed %@", outcome, shownOutcome]);
 }
 
-int main(void) {
+static void expectServiceAnswersTheMenuItemOf(NSString *infoPlistPath) {
+    NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:infoPlistPath];
+    NSString *message = info[@"NSServices"][0][@"NSMessage"];
+    expect(message.length > 0, @"Info.plist names no NSMessage");
+    SEL selector = NSSelectorFromString([message stringByAppendingString:@":userData:error:"]);
+    expect([ProofreadService instancesRespondToSelector:selector],
+           [NSString stringWithFormat:@"the service has no method for the NSMessage %@", message]);
+}
+
+int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        expectServiceAnswersTheMenuItemOf(@(argv[1]));
+
         installProofdRunning(@"sed s/helo/hello/");
         NSString *error = nil;
         NSString *left = textLeftToPasteAfterProofreading(@"helo there", &error);
@@ -68,7 +78,7 @@ int main(void) {
 
         expectSelectionKept(@"nothing to fix", @"no changes");
         expectSelectionKept([NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter], @"Contains an attachment");
-        installProofdRunning(@"cat >/dev/null; echo 'proofd: provider error: provider failed: boom' >&2; exit 1");
+        installProofdRunning(@"cat >/dev/null; echo 'proofd: provider error: provider failed: boom' >&2; exit 86");
         expectSelectionKept(@"helo there", @"Provider error");
 
         if (failures == 0) printf("ok\n");

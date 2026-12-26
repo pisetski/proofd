@@ -1,11 +1,10 @@
-use super::cli_process::{
-    CliInvocation, cwd_without_project_context, no_fatal_stderr_lines, run_cli,
-};
+use super::cli_process::{CliInvocation, empty_working_dir, no_fatal_stderr_lines, run_cli};
 use super::cli_resolver::resolve_cli;
 use super::{Provider, ProviderError};
+use std::ffi::OsString;
 
 const NAME: &str = "claude";
-const ENV_SKIPPING_STARTUP_TELEMETRY_AND_UPDATE_CHECKS: [(&str, &str); 1] =
+const NO_BACKGROUND_TRAFFIC: [(&str, &str); 1] =
     [("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")];
 
 #[derive(Debug, Clone)]
@@ -21,9 +20,9 @@ impl Provider for ClaudeCli {
             name: NAME,
             program: &program,
             args: &tool_less_print_mode_args(&self.model, system),
-            env: &ENV_SKIPPING_STARTUP_TELEMETRY_AND_UPDATE_CHECKS,
+            env: &NO_BACKGROUND_TRAFFIC,
             stdin_text: user,
-            cwd: cwd_without_project_context().as_deref(),
+            cwd: &empty_working_dir()?,
             fatal_stderr_line: no_fatal_stderr_lines,
         })
         .await
@@ -31,7 +30,7 @@ impl Provider for ClaudeCli {
 }
 
 // The selection is untrusted: text saying "run this command" must have no tool to run it with.
-fn tool_less_print_mode_args(model: &str, system: &str) -> Vec<String> {
+fn tool_less_print_mode_args(model: &str, system: &str) -> Vec<OsString> {
     [
         "-p",
         "--model",
@@ -48,7 +47,7 @@ fn tool_less_print_mode_args(model: &str, system: &str) -> Vec<String> {
         "--system-prompt",
         system,
     ]
-    .map(String::from)
+    .map(OsString::from)
     .to_vec()
 }
 
@@ -72,7 +71,7 @@ mod tests {
             "--no-session-persistence",
             "--disable-slash-commands",
         ] {
-            assert!(args.contains(&flag.to_string()), "missing {flag}");
+            assert!(args.contains(&flag.into()), "missing {flag}");
         }
     }
 }

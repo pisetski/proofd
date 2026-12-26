@@ -5,7 +5,7 @@ mod openai_compat;
 mod opencode;
 mod opencode_sessions;
 
-use crate::config::{Config, ProviderKind};
+use crate::config::ProviderConfig;
 use claude::ClaudeCli;
 use openai_compat::OpenAICompat;
 use opencode::OpencodeCli;
@@ -21,8 +21,10 @@ pub enum ProviderError {
     Timeout(Duration),
     #[error("provider failed: {0}")]
     Failed(String),
-    #[error("transport error: {0}")]
-    Transport(String),
+    #[error("cannot start provider: {0}")]
+    CannotStart(String),
+    #[error("cannot reach provider: {0}")]
+    Unreachable(String),
 }
 
 pub trait Provider: Send + Sync {
@@ -41,19 +43,13 @@ pub enum AnyProvider {
 }
 
 impl AnyProvider {
-    pub fn from_config(cfg: &Config) -> Self {
-        match cfg.provider {
-            ProviderKind::Claude => Self::Claude(ClaudeCli {
-                model: cfg.model.clone(),
-                bin: cfg.provider_bin.clone(),
-            }),
-            ProviderKind::Opencode => Self::Opencode(OpencodeCli {
-                model: cfg.model.clone(),
-                bin: cfg.provider_bin.clone(),
-            }),
-            ProviderKind::OpenAICompat => Self::OpenAICompat(OpenAICompat {
-                model: cfg.model.clone(),
-                base_url: cfg.base_url.clone().unwrap_or_default(),
+    pub fn from_config(config: ProviderConfig) -> Self {
+        match config {
+            ProviderConfig::Claude { model, bin } => Self::Claude(ClaudeCli { model, bin }),
+            ProviderConfig::Opencode { model, bin } => Self::Opencode(OpencodeCli { model, bin }),
+            ProviderConfig::OpenAICompat { model, base_url } => Self::OpenAICompat(OpenAICompat {
+                model,
+                base_url,
                 client: reqwest::Client::builder()
                     .no_proxy()
                     .build()

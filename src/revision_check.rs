@@ -24,6 +24,9 @@ fn is_mostly_other_letters(selection: &[char], revision: &[char]) -> bool {
     let revision = lowercase(revision);
     let longest = selection.len().max(revision.len());
     let allowed_edits = longest as f64 * MOST_CHANGED_FRACTION_OF_SHORT_TEXT;
+    if allowed_edits >= EDITS_ALWAYS_ALLOWED as f64 {
+        return false; // MOST_CHANGED_FRACTION is stricter for a text this long.
+    }
     edit_distance(&selection, &revision) as f64 > allowed_edits
 }
 
@@ -79,7 +82,7 @@ fn paragraphs_and_lines(text: &str) -> (usize, usize) {
     (paragraphs, lines)
 }
 
-pub fn edit_distance(a: &[char], b: &[char]) -> usize {
+fn edit_distance(a: &[char], b: &[char]) -> usize {
     let common_prefix = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let (a, b) = (&a[common_prefix..], &b[common_prefix..]);
     let common_suffix = a
@@ -225,6 +228,19 @@ mod tests {
             "Moved to version 2.1",
             "Moved to version 2.1."
         ));
+    }
+
+    #[test]
+    fn a_reply_that_splits_or_merges_an_amount_is_not_a_revision() {
+        for (selection, changed) in [
+            ("It cost 1,500", "It cost 1, 500"),
+            ("It cost 150,200", "It cost 150, 200"),
+            ("Read chapters 3, 500 pages", "Read chapters 3,500 pages"),
+            ("It cost 1,500", "It cost 1.500"),
+            ("Rooms 101, 102", "Rooms 101102"),
+        ] {
+            assert!(!looks_like_revision_of(selection, changed), "{changed}");
+        }
     }
 
     #[test]

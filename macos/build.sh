@@ -10,7 +10,11 @@ OUT_DIR="${1:-.}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 
-(cd "$REPO_ROOT" && cargo build --release --bin proofd)
+# tests/service_bundle.rs passes the proofd it already has.
+if [[ -z "${PROOFD_BIN:-}" ]]; then
+    (cd "$REPO_ROOT" && cargo build --release --bin proofd)
+    PROOFD_BIN="$REPO_ROOT/target/release/proofd"
+fi
 
 BUILD_DIR="$(mktemp -d /tmp/proofd-build.XXXXXX)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
@@ -19,8 +23,7 @@ APP="$BUILD_DIR/$APP_NAME"
 BIN_DIR="$APP/Contents/MacOS"
 mkdir -p "$BIN_DIR"
 
-clang "$SCRIPT_DIR/ServiceHost.m" "$SCRIPT_DIR/ServiceLog.m" "$SCRIPT_DIR/BusyIndicator.m" \
-    "$SCRIPT_DIR/Restyle.m" "$SCRIPT_DIR/Selection.m" \
+clang "$SCRIPT_DIR"/*.m \
     -o "$BIN_DIR/proofd-service-host" \
     -framework AppKit \
     -framework Foundation \
@@ -28,7 +31,7 @@ clang "$SCRIPT_DIR/ServiceHost.m" "$SCRIPT_DIR/ServiceLog.m" "$SCRIPT_DIR/BusyIn
     -fobjc-arc \
     -Wall \
     -mmacosx-version-min=14.0
-cp "$REPO_ROOT/target/release/proofd" "$BIN_DIR/proofd"
+cp "$PROOFD_BIN" "$BIN_DIR/proofd"
 cp "$SCRIPT_DIR/Info.plist" "$APP/Contents/Info.plist"
 
 codesign --sign - --force "$BIN_DIR/proofd"

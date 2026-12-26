@@ -3,12 +3,16 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-mod common;
-
-use common::HOST_SOURCES;
-
 fn macos_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("macos")
+}
+
+fn host_sources() -> Vec<PathBuf> {
+    std::fs::read_dir(macos_dir())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "m"))
+        .collect()
 }
 
 fn compile_and_run_objc_test(sources: &[&str], test: &str) {
@@ -30,7 +34,10 @@ fn compile_and_run_objc_test(sources: &[&str], test: &str) {
         String::from_utf8_lossy(&compiled.stderr)
     );
 
-    let run = Command::new(&binary).output().unwrap();
+    let run = Command::new(&binary)
+        .arg(macos.join("Info.plist"))
+        .output()
+        .unwrap();
     assert!(
         run.status.success(),
         "{}",
@@ -49,16 +56,24 @@ fn selection_leaves_out_what_the_app_added() {
 }
 
 #[test]
-fn service_host_leaves_the_selection_alone_unless_it_has_a_fix() {
-    compile_and_run_objc_test(&["Restyle.m", "Selection.m"], "service_host_test");
+fn service_leaves_the_selection_alone_unless_it_has_a_fix() {
+    compile_and_run_objc_test(
+        &[
+            "PillReason.m",
+            "ProofdProcess.m",
+            "ProofreadService.m",
+            "Restyle.m",
+            "Selection.m",
+        ],
+        "proofread_service_test",
+    );
 }
 
 #[test]
 fn service_host_sources_compile_without_warnings() {
-    let macos = macos_dir();
     let checked = Command::new("clang")
         .args(["-fsyntax-only", "-fobjc-arc", "-Wall", "-Werror"])
-        .args(HOST_SOURCES.iter().map(|source| macos.join(source)))
+        .args(host_sources())
         .output()
         .unwrap();
     assert!(
