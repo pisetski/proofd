@@ -6,7 +6,8 @@ Fix typos and grammar in place, in any macOS app with a Services menu.
 
 - **Fixes errors only.** Your tone, language, and Markdown stay as they are.
 - **Checks every reply.** It never pastes one that changes a digit or drops a
-  paragraph, and it blocks most refusals and comments.
+  paragraph. It also rejects most replies that rewrite too much of your text, or
+  answer it instead of correcting it.
 - **Runs locally by default.** Your text stays on your Mac unless you switch to
   Claude Code or opencode.
 - **Keeps bold, italics, and links** in apps that share them, like Mail, Notes, and
