@@ -1,10 +1,11 @@
 const MOST_CHANGED_FRACTION: f64 = 0.35;
 const MOST_LOST_FRACTION: f64 = 0.1;
 const EDITS_ALWAYS_ALLOWED: usize = 8;
+const MOST_CHANGED_FRACTION_OF_SHORT_TEXT: f64 = 0.67;
 const ZERO_WIDTH: [char; 2] = ['\u{200b}', '\u{feff}'];
 
 pub fn looks_like_revision_of(selection: &str, revision: &str) -> bool {
-    if !has_the_layout_of(selection, revision) {
+    if !has_the_layout_of(selection, revision) || numbers(selection) != numbers(revision) {
         return false;
     }
     let selection = chars_with_single_spaces(selection);
@@ -15,6 +16,35 @@ pub fn looks_like_revision_of(selection: &str, revision: &str) -> bool {
     selection.len().saturating_sub(revision.len()) <= allowed_loss
         && revision.len().saturating_sub(selection.len()) <= allowed_edits
         && edit_distance(&selection, &revision) <= allowed_edits
+        && !is_mostly_other_letters(&selection, &revision)
+}
+
+fn is_mostly_other_letters(selection: &[char], revision: &[char]) -> bool {
+    let selection = lowercase(selection);
+    let revision = lowercase(revision);
+    let longest = selection.len().max(revision.len());
+    let allowed_edits = longest as f64 * MOST_CHANGED_FRACTION_OF_SHORT_TEXT;
+    edit_distance(&selection, &revision) as f64 > allowed_edits
+}
+
+fn lowercase(text: &[char]) -> Vec<char> {
+    text.iter().flat_map(|c| c.to_lowercase()).collect()
+}
+
+// "1,500" is "1500", but "3,50" is not "350".
+fn numbers(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_numeric() && c != ',')
+        .flat_map(|run| {
+            let parts: Vec<&str> = run.split(',').filter(|part| !part.is_empty()).collect();
+            let commas_group_thousands = parts.iter().skip(1).all(|part| part.len() == 3);
+            if commas_group_thousands {
+                vec![parts.concat()]
+            } else {
+                parts.into_iter().map(String::from).collect()
+            }
+        })
+        .filter(|number| !number.is_empty())
+        .collect()
 }
 
 fn chars_with_single_spaces(text: &str) -> Vec<char> {
@@ -119,6 +149,82 @@ mod tests {
         let refusal = "I'm sorry, but I can't help with that request.";
         assert!(!looks_like_revision_of("some text", refusal));
         assert!(!looks_like_revision_of("helo wrold", refusal));
+    }
+
+    #[test]
+    fn a_short_reply_that_shares_little_with_the_selection_is_not_a_revision() {
+        assert!(!looks_like_revision_of("yes", "I can't."));
+        assert!(!looks_like_revision_of("no", "I can't"));
+        assert!(!looks_like_revision_of("yes", "no"));
+    }
+
+    #[test]
+    fn spelling_out_a_short_selection_is_a_revision() {
+        assert!(looks_like_revision_of("i", "I"));
+        assert!(looks_like_revision_of("u r", "You are"));
+        assert!(looks_like_revision_of("ur", "You're"));
+    }
+
+    #[test]
+    fn a_reply_with_another_number_is_not_a_revision() {
+        let selection = "The invoice totl is $1,500 due May 3.";
+        for changed in [
+            "The invoice total is $1,900 due May 3.",
+            "The invoice total is $1,500 due May 8.",
+            "The invoice total is $1,500 due in May.",
+            "The invoice total is $1,500 due May 3, 2026.",
+        ] {
+            assert!(!looks_like_revision_of(selection, changed), "{changed}");
+        }
+        assert!(!looks_like_revision_of(
+            "It cost 3.50 yesterdy",
+            "It cost 350 yesterday"
+        ));
+    }
+
+    #[test]
+    fn a_reply_that_merges_numbers_is_not_a_revision() {
+        assert!(!looks_like_revision_of(
+            "Es kostet 3,50 Euro",
+            "Es kostet 350 Euro"
+        ));
+        assert!(!looks_like_revision_of(
+            "open 10-12 dayly",
+            "open 1012 daily"
+        ));
+        assert!(!looks_like_revision_of(
+            "Pages 3,4000 and 5",
+            "Pages 34000 and 5"
+        ));
+    }
+
+    #[test]
+    fn formatting_a_number_is_a_revision() {
+        assert!(looks_like_revision_of(
+            "It cost 1500 on the 3 rd.",
+            "It cost 1,500 on the 3rd."
+        ));
+        assert!(looks_like_revision_of(
+            "Pages 3,4 is missing",
+            "Pages 3, 4 are missing."
+        ));
+        assert!(looks_like_revision_of("No.5 is broke", "No. 5 is broken"));
+        assert!(looks_like_revision_of(
+            "It cost 1500 not 2",
+            "It cost 1,500, not 2"
+        ));
+        assert!(looks_like_revision_of(
+            "Meet at 5.30pm tomorow",
+            "Meet at 5:30 pm tomorrow"
+        ));
+        assert!(looks_like_revision_of(
+            "Shipped in 2020.2021 was slow",
+            "Shipped in 2020. 2021 was slow"
+        ));
+        assert!(looks_like_revision_of(
+            "Moved to version 2.1",
+            "Moved to version 2.1."
+        ));
     }
 
     #[test]

@@ -483,7 +483,7 @@ fn the_detached_session_cleanup_reports_its_failure_in_the_service_log() {
     std::fs::create_dir_all(log.parent().unwrap()).unwrap();
     std::fs::write(&log, "[earlier] Service invoked\n").unwrap();
 
-    let out = home.proofread("some text");
+    let out = home.proofread("Fixd.");
 
     assert!(out.status.success(), "stderr: {}", text(&out.stderr));
     assert!(

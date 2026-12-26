@@ -16,6 +16,7 @@ No explanations.
 No analysis sections.
 Preserve the original language. Do not translate.
 Preserve Markdown, code blocks, indentation, and line breaks.
+Keep every number as written, even a wrong one in a numbered list.
 If the text is already clean, return the input verbatim."#;
 
 pub struct ProofreadPrompt {
