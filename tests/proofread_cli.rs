@@ -1323,7 +1323,7 @@ fn openai_compat_reply_without_content_is_an_error() {
 
 #[test]
 fn selection_and_result_never_reach_service_log_or_world_readable_argv() {
-    let marker = "4921";
+    let marker = "kiwi4921";
     let selection = format!("my pin is {marker}");
     let all_logs = [("RUST_LOG", "trace")];
     let succeeding = FakeHome::with_claude_stub(&format!(
