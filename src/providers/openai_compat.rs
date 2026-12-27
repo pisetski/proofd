@@ -26,14 +26,18 @@ impl OpenAICompat {
         if status.is_success() {
             return Ok(resp);
         }
-        let mut reason = resp.text().await.unwrap_or_default();
-        if let Some(api_key) = &self.api_key {
-            reason = reason.replace(api_key, "<api_key>");
-        }
+        let reason = self.without_api_key(resp.text().await.unwrap_or_default());
         Err(ProviderError::Failed(format!(
             "openai-compat {status}: {}",
             reason.trim()
         )))
+    }
+
+    fn without_api_key(&self, reason: String) -> String {
+        match &self.api_key {
+            Some(api_key) => reason.replace(api_key, "<api_key>"),
+            None => reason,
+        }
     }
 }
 
@@ -69,6 +73,11 @@ impl Provider for OpenAICompat {
             total.elapsed().as_millis(),
             self.model,
         );
+        // LM Studio answers an unknown path, like one without /v1, with status 200.
+        if let Some(error) = value.get("error").filter(|error| !error.is_null()) {
+            let reason = self.without_api_key(error.to_string());
+            return Err(ProviderError::Failed(format!("openai-compat: {reason}")));
+        }
         if value
             .pointer("/choices/0/finish_reason")
             .and_then(|r| r.as_str())

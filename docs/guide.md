@@ -133,7 +133,7 @@ When something fails, the badge shows a short reason. The details are in
 | Check proofd config  | Check the log for the setting to fix.                         |
 | Can't reach provider | Start the local server, or check `base_url` in the config.    |
 | Can't start provider | Set `provider_bin` in the config to the full path of the CLI. |
-| Provider error       | Check the log for the cause, such as an expired login.        |
+| Provider error       | Check the log, e.g. for an expired login or wrong `base_url`. |
 | Timed out            | Select less text, or use a faster model.                      |
 | Unexpected reply     | Try again. The model's reply wasn't a revision of your text.  |
 | Reply altered code   | Select the text around the code or link the model changed.    |

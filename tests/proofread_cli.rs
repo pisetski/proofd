@@ -1310,6 +1310,39 @@ fn openai_compat_http_error_reports_server_message() {
 }
 
 #[test]
+fn openai_compat_error_sent_as_a_success_reports_server_message() {
+    let (base_url, server) = serve_one_request(
+        "200 OK",
+        r#"{"error":"Unexpected endpoint (POST /chat/completions), key sk-secret"}"#,
+    );
+    let home = FakeHome::with_config(&format!(
+        "base_url = \"{base_url}\"\napi_key = \"sk-secret\"\n"
+    ));
+
+    let out = home.proofread("some text");
+    server.join().unwrap();
+
+    assert_eq!(failure_pill_shown_for(&out), "Provider error");
+    let stderr = text(&out.stderr);
+    assert!(stderr.contains("Unexpected endpoint"), "stderr: {stderr}");
+    assert!(!stderr.contains("sk-secret"), "stderr: {stderr}");
+}
+
+#[test]
+fn openai_compat_reply_with_a_null_error_is_accepted() {
+    let (base_url, server) = serve_one_request(
+        "200 OK",
+        r#"{"error":null,"choices":[{"message":{"content":"Some text."}}]}"#,
+    );
+    let home = FakeHome::with_openai_server(&base_url);
+
+    let out = home.proofread("some text");
+    server.join().unwrap();
+
+    assert_eq!(text(&out.stdout), "Some text.");
+}
+
+#[test]
 fn openai_compat_reply_without_content_is_an_error() {
     let (base_url, server) = serve_one_request("200 OK", r#"{"choices":[]}"#);
     let home = FakeHome::with_openai_server(&base_url);
