@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 const MOST_CHANGED_FRACTION: f64 = 0.35;
 const MOST_LOST_FRACTION: f64 = 0.1;
 const MOST_EDITS_WHEN_HALF_MAY_CHANGE: usize = 20;
@@ -5,7 +7,10 @@ const LENGTH_CHANGE_ALWAYS_ALLOWED: usize = 8;
 const ZERO_WIDTH: [char; 2] = ['\u{200b}', '\u{feff}'];
 
 pub fn looks_like_revision_of(selection: &str, revision: &str) -> bool {
-    if !has_the_layout_of(selection, revision) || numbers(selection) != numbers(revision) {
+    if !has_the_layout_of(selection, revision)
+        || numbers(selection) != numbers(revision)
+        || drops_a_line_of(selection, revision)
+    {
         return false;
     }
     let selection = lowercase(&chars_with_single_spaces(selection));
@@ -60,18 +65,59 @@ fn has_the_layout_of(selection: &str, revision: &str) -> bool {
     revision_paragraphs == selection_paragraphs && revision_lines <= selection_lines
 }
 
+// Compares the fewest word edits that give the revision with the fewest that also delete a whole line.
+fn drops_a_line_of(selection: &str, revision: &str) -> bool {
+    let mut revised_words = Vec::new();
+    let mut line_breaks = BTreeSet::from([0]);
+    for line in lines_with_text(revision) {
+        revised_words.extend(lowercase_words(line));
+        line_breaks.insert(revised_words.len());
+    }
+    let mut edits: Vec<usize> = (0..=revised_words.len()).collect();
+    let mut edits_with_a_line_deleted = vec![usize::MAX / 2; edits.len()];
+    for line in lines_with_text(selection) {
+        let words = lowercase_words(line);
+        let edits_before_the_line = edits.clone();
+        for word in &words {
+            edits = edits_after(word, &edits, &revised_words);
+            edits_with_a_line_deleted =
+                edits_after(word, &edits_with_a_line_deleted, &revised_words);
+        }
+        // A fix beside the deleted line can hide part of it.
+        let deletion = words.len() - words.len() / 4;
+        for (at, before) in edits_before_the_line.into_iter().enumerate() {
+            // Within a joined line, a word that stood alone can be one the fix removed.
+            if words.len() > 1 || line_breaks.contains(&at) {
+                let with_deletion = &mut edits_with_a_line_deleted[at];
+                *with_deletion = (*with_deletion).min(before + deletion);
+            }
+        }
+    }
+    edits_with_a_line_deleted.last() <= edits.last()
+}
+
+fn lowercase_words(line: &str) -> Vec<String> {
+    line.split_whitespace().map(str::to_lowercase).collect()
+}
+
+fn lines_with_text(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().filter(|line| !is_blank(line))
+}
+
+fn is_blank(line: &str) -> bool {
+    line.chars()
+        .all(|c| c.is_whitespace() || ZERO_WIDTH.contains(&c))
+}
+
 fn paragraphs_and_lines(text: &str) -> (usize, usize) {
     let (mut paragraphs, mut lines) = (0, 0);
     let mut after_blank_line = true;
     for line in text.lines() {
-        let is_blank = line
-            .chars()
-            .all(|c| c.is_whitespace() || ZERO_WIDTH.contains(&c));
-        if !is_blank {
+        if !is_blank(line) {
             lines += 1;
             paragraphs += usize::from(after_blank_line);
         }
-        after_blank_line = is_blank;
+        after_blank_line = is_blank(line);
     }
     (paragraphs, lines)
 }
@@ -87,17 +133,22 @@ fn edit_distance(a: &[char], b: &[char]) -> usize {
         .count();
     let (a, b) = (&a[..a.len() - common_suffix], &b[..b.len() - common_suffix]);
 
-    let mut previous: Vec<usize> = (0..=b.len()).collect();
-    let mut current = vec![0; b.len() + 1];
-    for (i, x) in a.iter().enumerate() {
-        current[0] = i + 1;
-        for (j, y) in b.iter().enumerate() {
-            let substitution = previous[j] + usize::from(x != y);
-            current[j + 1] = substitution.min(previous[j + 1] + 1).min(current[j] + 1);
-        }
-        std::mem::swap(&mut previous, &mut current);
+    let mut edits: Vec<usize> = (0..=b.len()).collect();
+    for x in a {
+        edits = edits_after(x, &edits, b);
     }
-    previous[b.len()]
+    edits[b.len()]
+}
+
+// One row of the Levenshtein table: the edits that give each start of `b`.
+fn edits_after<T: PartialEq>(x: &T, previous: &[usize], b: &[T]) -> Vec<usize> {
+    let mut current = Vec::with_capacity(previous.len());
+    current.push(previous[0] + 1);
+    for (j, y) in b.iter().enumerate() {
+        let substitution = previous[j] + usize::from(x != y);
+        current.push(substitution.min(previous[j + 1] + 1).min(current[j] + 1));
+    }
+    current
 }
 
 #[cfg(test)]
@@ -326,6 +377,110 @@ mod tests {
         assert!(looks_like_revision_of(&selection, &selection));
         assert!(!looks_like_revision_of(&selection, &body));
         assert!(!looks_like_revision_of(&selection, &prefaced));
+    }
+
+    #[test]
+    fn a_reply_that_dropped_a_line_is_not_a_revision() {
+        let line = "The staging cluster moves first, then production follows once the checks pass.";
+        let dropped = "Do not deploy on Friday.";
+        for (selection, revision) in [
+            (
+                format!("{line}\n{line}\n{dropped}\n{line}"),
+                format!("{line}\n{line}\n{line}"),
+            ),
+            (
+                format!("- {line}\n- {line}\n- {dropped}"),
+                format!("- {line}\n- {line}"),
+            ),
+            (
+                format!("{dropped}\n{line}\n{line}"),
+                format!("{line}\n{line}"),
+            ),
+            (
+                format!("{line}\n{line}\n{dropped}\n{line}"),
+                format!("{line} {line} {line}"),
+            ),
+            (
+                format!("- {line}\n- yes\n- {line}"),
+                format!("- {line}\n- {line}"),
+            ),
+            (
+                format!("{line} {line}\n{line}\n{dropped}"),
+                format!("{line}\n{line}\n{line}"),
+            ),
+            (
+                format!("{line} {line}\n\n{dropped}"),
+                format!("{line}\n\n{line}"),
+            ),
+        ] {
+            assert!(!looks_like_revision_of(&selection, &revision), "{revision}");
+        }
+    }
+
+    #[test]
+    fn a_dropped_line_is_noticed_next_to_another_fix_or_a_similar_line() {
+        for (selection, revision) in [
+            ("milk\neggs\nbread\ncheese", "milk\nbread\ncheese"),
+            ("- milk\n- eggs\n- bread", "- milk\n- bread"),
+            ("Dana, yes please\nJon, no please", "Dana, yes please"),
+            (
+                "We ship the new parser to staging this week\nDo not deploy it on Friday\nThanks for all of the help",
+                "We ship the new parser to staging this week\nMany thanks for all of the help with this",
+            ),
+        ] {
+            assert!(!looks_like_revision_of(selection, revision), "{revision}");
+        }
+    }
+
+    #[test]
+    fn text_wrapped_at_another_width_is_a_revision() {
+        assert!(looks_like_revision_of(
+            "The importer have been running since Monday\nwithout errors, and the team are happy with it.\nNext week it will replace the old one, which\nstill need a restart every night.",
+            "The importer has been running since Monday without errors, and\nthe team is happy with it. Next week it will replace the old one,\nwhich still needs a restart every night."
+        ));
+    }
+
+    #[test]
+    fn a_word_alone_on_a_wrapped_line_can_be_merged_or_removed() {
+        for (selection, revision) in [
+            (
+                "I looked at the old importer and it does not work\nany more.",
+                "I looked at the old importer, and it does not work anymore.",
+            ),
+            (
+                "We need to discuss\nabout\nthe plan for next week",
+                "We need to discuss the plan for next week.",
+            ),
+        ] {
+            assert!(looks_like_revision_of(selection, revision), "{revision}");
+        }
+    }
+
+    #[test]
+    fn a_reply_that_fixed_every_line_is_a_revision() {
+        for (selection, revision) in [
+            (
+                "- fix login\n- add tets\n- update readme",
+                "- Fix login\n- Add tests\n- Update README",
+            ),
+            ("teh\nadn\nwich", "the\nand\nwhich"),
+            ("can not", "cannot"),
+            ("thx\nJon", "Thanks!\nJon"),
+            (
+                "Can you send it over today\nplz",
+                "Can you send it over today,\nplease?",
+            ),
+            (
+                "We will definately discuss about all of\nit.",
+                "We will definitely discuss all of it.",
+            ),
+            (
+                "Hi Dana,\ni has a question\nThx",
+                "Hi Dana,\nI have a question.\nThanks",
+            ),
+        ] {
+            assert!(looks_like_revision_of(selection, revision), "{revision}");
+        }
     }
 
     #[test]
