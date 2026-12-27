@@ -93,9 +93,9 @@ You can [switch models](docs/guide.md#change-the-model) at any time, or use
 
 ## More
 
-The [guide](docs/guide.md) covers models, settings, troubleshooting, how proofd works,
-and uninstalling.
-
-To report a bug or send a change, see [Contributing](CONTRIBUTING.md).
+- [Guide](docs/guide.md): models, settings, and how proofd works
+- [Troubleshooting](docs/guide.md#troubleshooting)
+- [Uninstall](docs/guide.md#uninstall)
+- [Contributing](CONTRIBUTING.md)
 
 Licensed under [GPL-3.0-only](LICENSE).

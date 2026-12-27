@@ -38,7 +38,7 @@ proofd.
 
 - Keep each one to a single change, and add a test for changed behavior.
 - Say which apps and model you tried it with, if it affects them.
-- Use a title like `fix: keep links in Notes`. It becomes the commit message.
+- Write the title as a [Conventional Commit](https://www.conventionalcommits.org).
 
 ## Security
 
