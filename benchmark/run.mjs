@@ -1,15 +1,8 @@
-import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { LocalLinter } from "harper.js";
-import { binary } from "harper.js/binary";
+import { checkers, oneSpaced, table } from "./checkers.mjs";
 
 const HERE = import.meta.dirname;
-const PROOFD = join(HERE, "../target/release/proofd");
-const PARALLEL_REQUESTS = 4;
-
-const oneSpaced = (text) => text.replace(/\s+/g, " ").trim();
 
 const cases = readFileSync(join(HERE, "sentences.txt"), "utf8")
   .trim()
@@ -25,85 +18,13 @@ const cases = readFileSync(join(HERE, "sentences.txt"), "utf8")
   });
 const inputs = cases.map(({ input }) => input);
 
-async function harper() {
-  const linter = new LocalLinter({ binary });
-  const correctionsOf = async (input) => {
-    const corrections = [];
-    for (const lint of await linter.lint(input)) {
-      const suggestions = lint.suggestions();
-      if (suggestions.length === 0) corrections.push(input);
-      for (const suggestion of suggestions) {
-        corrections.push(await linter.applySuggestion(input, lint, suggestion));
-      }
-    }
-    return corrections;
-  };
-  const all = [];
-  for (const input of inputs) all.push(await correctionsOf(input));
-  return all;
-}
-
-async function languageTool() {
-  const separator = "\n\n";
-  const response = await fetch("https://api.languagetool.org/v2/check", {
-    method: "POST",
-    body: new URLSearchParams({ language: "en-US", text: inputs.join(separator) }),
-  });
-  if (!response.ok) throw new Error(`LanguageTool: ${response.status}`);
-  const { matches } = await response.json();
-  let start = 0;
-  return inputs.map((input) => {
-    const from = start;
-    start += input.length + separator.length;
-    return matches
-      .filter(({ offset }) => offset >= from && offset < from + input.length)
-      .flatMap(({ offset, length, replacements }) => {
-        const at = offset - from;
-        const values = replacements.length ? replacements.map(({ value }) => value) : [input.slice(at, at + length)];
-        return values.map((value) => input.slice(0, at) + value + input.slice(at + length));
-      });
-  });
-}
-
-function proofd(config) {
-  return async () => {
-    const configHome = mkdtempSync(join(tmpdir(), "proofd-benchmark-"));
-    mkdirSync(join(configHome, "proofd"));
-    writeFileSync(join(configHome, "proofd/config.toml"), config);
-    const env = { ...process.env, XDG_CONFIG_HOME: configHome };
-    const correctionsOf = (input) =>
-      new Promise((resolve) => {
-        const child = execFile(PROOFD, { env }, (error, stdout, stderr) => {
-          if (error) resolve([`error: ${oneSpaced(stderr)}`]);
-          else resolve(stdout.trim() === input ? [] : [stdout.trim()]);
-        });
-        child.stdin.end(input);
-      });
-    const all = [];
-    let next = 0;
-    const worker = async () => {
-      while (next < inputs.length) {
-        const index = next++;
-        all[index] = await correctionsOf(inputs[index]);
-      }
-    };
-    await Promise.all(Array.from({ length: PARALLEL_REQUESTS }, worker));
-    rmSync(configHome, { recursive: true });
-    return all;
-  };
-}
-
-const checkers = {
-  "proofd, Claude Sonnet": proofd('provider = "claude"\nmodel = "sonnet"\n'),
-  "proofd, Qwen3 4B (local)": proofd(
-    'provider = "openai-compat"\nbase_url = "http://localhost:1234/v1"\nmodel = "qwen/qwen3-4b-2507"\n',
-  ),
-  LanguageTool: languageTool,
-  "Harper 3.2.0": harper,
-};
-
 const names = Object.keys(checkers);
-const corrections = await Promise.all(Object.values(checkers).map((check) => check()));
+const corrections = await Promise.all(
+  Object.values(checkers).map(async (check) => 
+    (await check(inputs)).map((findings, i) =>
+      findings.flatMap(({ corrections }) => (corrections.length ? corrections : [inputs[i]])),
+    )),
+);
 
 const results = cases.map(({ input, accepted }, i) => {
   const hasError = accepted.length > 0;
@@ -121,8 +42,6 @@ const results = cases.map(({ input, accepted }, i) => {
 const withError = results.filter(({ hasError }) => hasError);
 const correct = results.filter(({ hasError }) => !hasError);
 
-const row = (cells) => `| ${cells.join(" | ")} |`;
-const table = (header, rows) => [header, header.map(() => "---"), ...rows].map(row).join("\n");
 const score = (group, checker) =>
   `${group.filter(({ verdicts }) => verdicts[checker] === "✓").length} of ${group.length}`;
 const allRight = ({ verdicts }) => verdicts.every((verdict) => verdict === "✓");
@@ -152,6 +71,8 @@ ${table(
   ["", "Errors fixed", "Correct sentences left alone"],
   names.map((name, checker) => [name, score(withError, checker), score(correct, checker)]),
 )}
+
+A second benchmark uses [longer texts with several errors](texts-results.md).
 
 ## Errors
 

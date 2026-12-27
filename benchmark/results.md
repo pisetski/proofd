@@ -7,6 +7,8 @@
 | LanguageTool | 33 of 50 | 25 of 25 |
 | Harper 3.2.0 | 17 of 50 | 20 of 25 |
 
+A second benchmark uses [longer texts with several errors](texts-results.md).
+
 ## Errors
 
 All four fixed 17 of the 50. They differed on the rest:
