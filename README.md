@@ -59,8 +59,9 @@ echo "helo world" | proofd
 
 Measured on an M1 Pro. The first use takes longer while a local model loads.
 
-You can [switch models](docs/guide.md#change-the-model) at any time, or use any local
-server with an OpenAI-compatible API.
+You can [switch models](docs/guide.md#change-the-model) at any time, or use
+[llama.cpp or another local server](docs/guide.md#another-local-model) with an
+OpenAI-compatible API.
 
 ## Privacy
 

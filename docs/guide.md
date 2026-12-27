@@ -40,6 +40,17 @@ base_url = "http://localhost:1234/v1"
 model = "qwen/qwen3-4b-2507"
 ```
 
+For example, [llama.cpp](https://github.com/ggml-org/llama.cpp) can download Qwen3 4B
+(2.5 GB) and serve it:
+
+```sh
+brew install llama.cpp
+llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M --port 8080
+```
+
+Then set `base_url` to `http://localhost:8080/v1`. This command serves a single model, so
+`model` can stay as it is.
+
 proofd sends no API key, so hosted APIs don't work. Avoid models that reason, like
 Gemma 4: they can take longer than the 30 seconds the Services menu allows.
 
