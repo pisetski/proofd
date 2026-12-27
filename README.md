@@ -79,6 +79,8 @@ You can [switch models](docs/guide.md#change-the-model) at any time, or use
   so does Firefox. Links and mixed styles are lost there.
 - Long selections can time out with a local model. On an M1 Pro, Qwen3 4B needs about
   22 seconds for 5,000 characters, and proofd stops at 25.
+- Codex adds your global `AGENTS.md` to each request, and
+  [has no setting to stop it](https://github.com/openai/codex/issues/63339).
 - If nothing is selected, some apps, like Firefox, send the whole field.
 
 ## Alternatives

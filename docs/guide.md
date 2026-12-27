@@ -87,8 +87,9 @@ model = "gpt-6-luna"
 proofd asks for low reasoning.
 
 proofd ignores your Codex config and turns off its tools, but Codex still adds your global
-`AGENTS.md` to each request. If the text names one of your skills, like `$my-skill`, Codex
-adds that skill too.
+`AGENTS.md` to each request and
+[has no setting to stop it](https://github.com/openai/codex/issues/63339). If the text
+names one of your skills, like `$my-skill`, Codex adds that skill too.
 
 This was tested with Codex 0.171, which gives the model no tools. If another version
 offers one and the model uses it, proofd stops Codex and rejects the reply. Codex also
