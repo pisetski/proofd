@@ -91,11 +91,14 @@ You can [switch models](docs/guide.md#change-the-model) at any time, or use
 - **An Automator Quick Action** loses formatting and pastes whatever the model says,
   even a refusal.
 
-## More
+## Documentation
 
-- [Guide](docs/guide.md): models, settings, and how proofd works
-- [Troubleshooting](docs/guide.md#troubleshooting)
-- [Uninstall](docs/guide.md#uninstall)
-- [Contributing](CONTRIBUTING.md)
+See the [guide](docs/guide.md) for settings, troubleshooting, and uninstalling.
 
-Licensed under [GPL-3.0-only](LICENSE).
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[GPL-3.0-only](LICENSE)
