@@ -1,6 +1,7 @@
 # proofd guide
 
-- [Use opencode](#use-opencode)
+- [Set up a local model](#set-up-a-local-model)
+- [Change the model](#change-the-model)
 - [Change the settings](#change-the-settings)
 - [Change the prompt](#change-the-prompt)
 - [Troubleshooting](#troubleshooting)
@@ -8,23 +9,60 @@
 - [Build from source](#build-from-source)
 - [Uninstall](#uninstall)
 
-## Use opencode
+## Set up a local model
 
-Put this in `~/.config/proofd/config.toml`:
+On an Intel Mac, use [another local server](#another-local-model), because LM Studio
+needs Apple silicon.
+
+Install [LM Studio](https://lmstudio.ai) and open it once. Then download Qwen3 4B
+(2.3 GB) and start the server:
+
+```sh
+~/.lmstudio/bin/lms get qwen/qwen3-4b-2507
+~/.lmstudio/bin/lms server start --port 1234
+```
+
+To keep the server running after a restart, turn on running it at login in LM Studio's
+settings.
+
+## Change the model
+
+Edit `~/.config/proofd/config.toml`.
+
+### Another local model
+
+Any local server with an OpenAI-compatible API works. Set its address and the model's
+name:
+
+```toml
+provider = "openai-compat"
+base_url = "http://localhost:1234/v1"
+model = "qwen/qwen3-4b-2507"
+```
+
+proofd sends no API key, so hosted APIs don't work. Avoid models that reason, like
+Gemma 4: they can take longer than the 30 seconds the Services menu allows.
+
+### Claude Code
+
+```toml
+provider = "claude"
+model = "sonnet"
+```
+
+### opencode
 
 ```toml
 provider = "opencode"
 model = "opencode/glm-5.3-flash#low"
 ```
 
-This is the default opencode model: GLM-5.3 Flash, an open-weight model, with low
-reasoning set by `#low`. It needs an OpenCode account with credits, and 1,000
-one-sentence corrections cost about 6 cents. OpenCode says its provider
-[keeps no data and doesn't train on it](https://opencode.ai/docs/zen/#privacy).
+GLM-5.3 Flash is recommended, and `#low` sets low reasoning. It needs an OpenCode
+account with credits: 1,000 one-sentence corrections cost about 6 cents. OpenCode says
+its provider [keeps no data and doesn't train on it](https://opencode.ai/docs/zen/#privacy).
 
-To use a model from another provider you've connected, pick one from `opencode models`.
-OpenCode's own free models don't work with proofd: they answer "Free usage limit
-reached" when a request offers no tools, and proofd never offers any.
+For other models, run `opencode models`. OpenCode's own free models don't work, because
+they refuse requests that offer no tools.
 
 opencode saves a session for each request, and proofd deletes it afterwards.
 
@@ -38,9 +76,8 @@ the timeout and the input limit. Put yours in `~/.config/proofd/config.toml`.
 Copy [`prompts/proofread.md`](../prompts/proofread.md) to
 `~/.config/proofd/proofread.md` and edit it.
 
-The prompt can change what counts as an error, but not turn proofd into a
-rewriter: it rejects a reply that translates the text, cuts much of it, or changes
-its paragraphs or digits.
+The prompt can change what counts as an error, but not turn proofd into a translator or
+rewriter: [the reply check](#how-it-checks-a-reply) still applies.
 
 ## Troubleshooting
 
@@ -66,36 +103,28 @@ the name macOS gives the system font as it passes text between apps.
 
 proofd is two programs in one app:
 
-- **The host**, in Objective-C, is what macOS starts for the Services menu. It reads
-  the selection, shows the badge, and puts the formatting back.
-- **The `proofd` command**, in Rust, gets plain text, asks the model, and checks the
+- **The host**, in Objective-C, handles the Services request. It reads the selection,
+  shows the badge, and restores the formatting.
+- **The `proofd` command**, in Rust, takes plain text, asks the model, and checks the
   reply. It's the same command you can run in the terminal.
 
-macOS delivers a Services request to a running Cocoa app, so the host uses Apple's
-own language and frameworks. As a separate process, `proofd` can hang or crash
-without taking the host with it: the host stops it just before the 30 seconds macOS
-allows are up.
+They run as separate processes, so `proofd` can hang or crash without taking the host
+with it. The host stops it just before the 30 seconds macOS allows are up.
 
 ### How it checks a reply
 
-A model can refuse, add a comment, or rewrite the text. proofd compares the reply
-with your selection and pastes it only if:
+A model can refuse, add a comment, or rewrite the text. proofd accepts a reply only if:
 
-- the digits are the same, and so is the number of paragraphs
+- the digits and the number of paragraphs are the same
 - it has no more lines than the selection
 - at most 35% of the characters changed, ignoring case
 - it's at most 10% shorter than the selection
 
-A few fixes can change much of a short text, so up to 20 characters may change if
-that's no more than about half of it. It lets "i has went to teh store" become "I have
-gone to the store.", but not "is the sky blue" become "Yes, it is blue." Eight
-characters of length may always be lost.
+Short texts get more room, because a few fixes can change much of them. Up to 20
+characters may change if that's no more than about half of the text, and the reply may
+always be up to 8 characters shorter.
 
-These limits come from a few dozen examples, not a large dataset. The
-[benchmark sentences](../benchmark/sentences.txt) suggest there's room on both sides:
-the largest correction changes 22% of the characters, while replacing one of those
-sentences with "I'm sorry, but I can't help with that request." changes at least 69%.
-The check can't catch a small change of meaning, so read the result.
+The limits come from a few dozen examples, not a large dataset.
 
 ## Build from source
 
