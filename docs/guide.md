@@ -135,7 +135,7 @@ When something fails, the badge shows a short reason. The details are in
 | Can't start provider | Set `provider_bin` in the config to the full path of the CLI. |
 | Provider error       | Check the log for the cause, such as an expired login.        |
 | Timed out            | Select less text, or use a faster model.                      |
-| Unexpected reply     | Try again. The model's reply wasn't a revision of your text.  |
+| Unexpected reply     | Try again. The model changed too much, or code or a link.     |
 
 **macOS blocks the app.** It isn't notarized, so macOS blocks a copy downloaded in
 a browser. Use the installer instead.
@@ -163,12 +163,16 @@ A model can refuse, add a comment, or rewrite the text. proofd accepts a reply o
 - it has no more lines than the selection
 - at most 35% of the characters changed, ignoring case
 - it's at most 10% shorter than the selection
+- code in backticks, fenced code blocks, and `http://` or `https://` addresses are the same
 
 Short texts get more room, because a few fixes can change much of them. Up to 20
 characters may change if that's no more than about half of the text, and the reply may
 always be up to 8 characters shorter.
 
 The limits come from a few dozen examples, not a large dataset.
+
+The check for code and addresses covers common Markdown, not every case. For example, it
+skips blocks fenced with `~~~`.
 
 ## Build from source
 

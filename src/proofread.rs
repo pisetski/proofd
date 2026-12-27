@@ -4,6 +4,7 @@ use crate::line_breaks::{with_line_breaks_of, with_plain_line_breaks};
 use crate::prompt::ProofreadPrompt;
 use crate::providers::{Provider, ProviderError};
 use crate::revision_check::looks_like_revision_of;
+use crate::verbatim::keeps_code_and_urls;
 use std::time::Duration;
 use thiserror::Error;
 
@@ -49,7 +50,7 @@ pub async fn proofread_text<P: Provider>(
     if revision.is_empty() {
         return Err(ProofreadError::EmptyOutput);
     }
-    if !looks_like_revision_of(&text, revision) {
+    if !looks_like_revision_of(&text, revision) || !keeps_code_and_urls(&text, revision) {
         return Err(ProofreadError::NotARevision);
     }
     let revision = with_line_breaks_of(selection.trim(), revision);
@@ -134,6 +135,22 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(revised, "hello");
+    }
+
+    #[tokio::test]
+    async fn a_reply_that_changed_code_or_a_url_is_an_error() {
+        for (selection, reply) in [
+            ("Set `max_lenght` agian", "Set `max_length` again"),
+            (
+                "It moved to https://a.com/teh",
+                "It moved to https://a.com/the",
+            ),
+        ] {
+            let err = proofread_text(selection, &test_config(), &EchoProvider(reply.into()))
+                .await
+                .unwrap_err();
+            assert!(matches!(err, ProofreadError::NotARevision), "got: {err}");
+        }
     }
 
     #[tokio::test]
