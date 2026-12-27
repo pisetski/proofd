@@ -1,0 +1,85 @@
+# Paragraphs
+
+TEXT: Only one locksmith came this morning, and she signed both service forms. After she finished rekeying the supply room, I issued a replacment key to each shift supervisor. Please remind them to call me immediately if they loose a key. I confirmed that both copies of the invoice has the correct billing address. I also highlighted the locksmiths' signatures on the scanned forms.
+FIXED: Only one locksmith came this morning, and she signed both service forms. After she finished rekeying the supply room, I issued a replacement key to each shift supervisor. Please remind them to call me immediately if they lose a key. I confirmed that both copies of the invoice have the correct billing address. I also highlighted the locksmith's signatures on the scanned forms.
+FIX (spelling): replacment -> replacement
+FIX (confused word): loose -> lose
+FIX (grammar): both copies of the invoice has -> both copies of the invoice have
+FIX (punctuation): the locksmiths' signatures -> the locksmith's signatures
+
+TEXT: After processing the final reimbursment for decorations, I confirmed that Saturday's fundraising dinner netted $4,280. The only item up for auction was a framed photograph of a wild horse. The photograph of the house brought in $650. By the time registration closed, ticket sales had rose 12% over last year's total. The catering charge (including tax and gratuity came to $32 per guest.
+FIXED: After processing the final reimbursement for decorations, I confirmed that Saturday's fundraising dinner netted $4,280. The only item up for auction was a framed photograph of a wild horse. The photograph of the horse brought in $650. By the time registration closed, ticket sales had risen 12% over last year's total. The catering charge (including tax and gratuity) came to $32 per guest.
+FIX (spelling): reimbursment -> reimbursement
+FIX (confused word): photograph of the house -> photograph of the horse | photograph of the wild horse
+FIX (grammar): had rose -> had risen | rose
+FIX (punctuation): charge (including tax and gratuity came -> charge (including tax and gratuity) came | charge, including tax and gratuity, came | charge including tax and gratuity came
+
+TEXT: The latches on the new display stands ocassionally pop open when you tilt the frames. I tagged all the stands accept the two by the loading dock. Please check how much cartons have crushed corners before the driver returns. I couldnt get a clear photo of the bottom row without moving the pallet.
+FIXED: The latches on the new display stands occasionally pop open when you tilt the frames. I tagged all the stands except the two by the loading dock. Please check how many cartons have crushed corners before the driver returns. I couldn't get a clear photo of the bottom row without moving the pallet.
+FIX (spelling): ocassionally -> occasionally
+FIX (confused word): all the stands accept the two by the loading dock -> all the stands except the two by the loading dock
+FIX (grammar): how much cartons -> how many cartons
+FIX (punctuation): I couldnt get -> I couldn't get | I could not get
+
+TEXT: Could you confirm that both rooms can accomodate 24 people for Thursday's workshop on handling customer complaints? Also, please advice me on how to pair up staff for the role-playing exercise. I look forward to review your department's sample complaints with you on Tuesday. Which of the two rooms should I reserve. I'll need to submit the booking by noon tomorrow.
+FIXED: Could you confirm that both rooms can accommodate 24 people for Thursday's workshop on handling customer complaints? Also, please advise me on how to pair up staff for the role-playing exercise. I look forward to reviewing your department's sample complaints with you on Tuesday. Which of the two rooms should I reserve? I'll need to submit the booking by noon tomorrow.
+FIX (spelling): accomodate -> accommodate
+FIX (confused word): please advice -> please advise
+FIX (grammar): look forward to review -> look forward to reviewing
+FIX (punctuation): reserve. I'll -> reserve? I'll
+
+CORRECT: I split the order into two deliveries because a number of desks were backordered and we needed the chairs for Monday's orientation. The supplier will bring the chairs and the available desks on Friday, then deliver the remaining desks next week. We're still getting two truckloads of furniture, and the number of chairs hasn't changed.
+
+CORRECT: When I opened the crate, the smallest bowl lay on its side in a fitted foam recess. After unpacking all three borrowed ceramic bowls, I checked them against the lender's condition photographs. The smallest bowl had a shallow chip on its rim that was visible in the photographs. The other two bowls were undamaged. I placed all three on padded shelves in the collections room.
+
+# Casual messages
+
+TEXT: I'm making a choclate cake for my roommate's surprise birthday dinner. The batter needs two cups of all-purpose flower. Got any?
+FIXED: I'm making a chocolate cake for my roommate's surprise birthday dinner. The batter needs two cups of all-purpose flour. Got any?
+FIX (spelling): choclate -> chocolate
+FIX (confused word): flower -> flour
+
+TEXT: Hey, where did you left your bike? Thanks for letting me borrow it for the ride home. Im' heading out now.
+FIXED: Hey, where did you leave your bike? Thanks for letting me borrow it for the ride home. I'm heading out now.
+FIX (grammar): left -> leave
+FIX (punctuation): home. Im' heading -> home. I'm heading | home. I am heading
+
+TEXT: So embarassing. I was carrying laundry downstairs and dropped my underwear at her feet just as she introduced myself as the new neighbor.
+FIXED: So embarrassing. I was carrying laundry downstairs and dropped my underwear at her feet just as she introduced herself as the new neighbor.
+FIX (spelling): embarassing -> embarrassing
+FIX (grammar): myself -> herself
+
+TEXT: Remember how we past the old water tower yesterday? Take that trail. Once you reach the creek,, hang a left for a secluded picnic spot.
+FIXED: Remember how we passed the old water tower yesterday? Take that trail. Once you reach the creek, hang a left for a secluded picnic spot.
+FIX (confused word): we past the old water tower -> we passed the old water tower
+FIX (punctuation): Once you reach the creek,, hang -> Once you reach the creek, hang
+
+CORRECT: Anyone up for a late show? A couple of us have two spare tickets for stand-up tonight. Can whoever takes the second ticket text me when they arrive?
+
+CORRECT: By the time I left for vacation, my desk fern had had plenty of water. Now it's pretty much dead. I should've left it a snorkel.
+
+# Technical text
+
+TEXT: Prevent duplicate calendar reminders after reconnect by checking the notifcation ID in flushQueue(). Previously, three identical reminder's appeared when the device reconnected after two failed sync attempts.
+FIXED: Prevent duplicate calendar reminders after reconnect by checking the notification ID in flushQueue(). Previously, three identical reminders appeared when the device reconnected after two failed sync attempts.
+FIX (spelling): notifcation -> notification
+FIX (punctuation): three identical reminder's appeared -> three identical reminders appeared
+
+TEXT: In version 3.8.2, changing the date range should not effect the saved filter, but it clears it instead. To reproduce the bug, follow this two steps: apply a saved filter on the dashboard, then change the date range to the past 30 days.
+FIXED: In version 3.8.2, changing the date range should not affect the saved filter, but it clears it instead. To reproduce the bug, follow these two steps: apply a saved filter on the dashboard, then change the date range to the past 30 days.
+FIX (confused word): effect -> affect
+FIX (grammar): this two steps -> these two steps
+
+TEXT: Instead of exporting each scanned receipt seperately, open the collection and choose File > Export. To save the entire collection as an single PDF, select "Combine pages" and enter receipts.pdf as the file name.
+FIXED: Instead of exporting each scanned receipt separately, open the collection and choose File > Export. To save the entire collection as a single PDF, select "Combine pages" and enter receipts.pdf as the file name.
+FIX (spelling): seperately -> separately
+FIX (grammar): an single PDF -> a single PDF
+
+TEXT: Your desktop app needs read and right access to the shared folder to save changes. Your account has read-only access, so the app reports "Permission denied when it tries to create a temporary file.
+FIXED: Your desktop app needs read and write access to the shared folder to save changes. Your account has read-only access, so the app reports "Permission denied" when it tries to create a temporary file.
+FIX (confused word): read and right access -> read and write access
+FIX (punctuation): "Permission denied when -> "Permission denied" when
+
+CORRECT: The Python utility group_logs.py uses the datetime module to group log entries by calendar day. By default, each of the output files contains the entries for one day and their zero-based indices in the original list.
+
+CORRECT: Press Ctrl+Shift+T to reopen the closed tab. If you see the login screen, log in again and select "Restore draft" in the editor. To avoid interrupting recovery, we recommend that the browser be left open until the draft appears.
