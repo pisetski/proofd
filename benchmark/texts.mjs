@@ -56,21 +56,26 @@ ${table(["Error", ...names], differences)}
 
 ${table(["Tool", "Original", "Change"], otherChanges)}
 
+LanguageTool and Harper only suggest changes, while proofd applies them.
+"Introduced me as" is also correct, but wasn't an accepted answer.
+
 ## Method
 
-- One run on ${new Date().toISOString().slice(0, 10)}. Model replies can vary between runs.
-- GPT-6.3 Astra wrote the [${texts.length} texts](texts.txt) and Gemini 4 Carbon reviewed them.
-  They were committed before any of the tools saw them.
-- The set is small, English only, and written by an LLM, which may favor tools that use one.
-  One error more or less, as between Sonnet and Qwen3 4B, isn't a meaningful difference.
-- ${texts.filter(({ errors }) => errors.length > 0).length} texts have errors and ${texts.filter(({ errors }) => errors.length === 0).length} are correct.
-- An error counts as fixed if any suggestion for it gives an accepted correction.
-- Any suggestion that gives no accepted correction counts as another change,
-  and so does flagging something that isn't one of the errors.
-  LanguageTool and Harper only suggest changes, while proofd applies them.
-- "She introduced me as the new neighbor" is also correct, but isn't an accepted answer.
-  The texts and answers stay as they were before the run.
-- The tools ran with the same settings as in the [sentence benchmark](results.md).
-  To repeat it, follow the steps there, but run \`node texts.mjs\`.
+**Data.** GPT-6.3 Astra wrote the [${texts.length} English texts](texts.txt), ${texts.filter(({ errors }) => errors.length > 0).length} with errors and ${texts.filter(({ errors }) => errors.length === 0).length} without,
+and Gemini 4 Carbon reviewed them.
+The texts and accepted corrections were fixed before any tool ran.
+
+**Scoring.** An error counts as fixed if any suggestion for it gives an accepted correction.
+Suggestions that give none, and flags outside the listed errors, count as other changes.
+
+**Settings.** Same as in the [sentence benchmark](results.md#method).
+
+**Limitations.** These are results from one run on ${new Date().toISOString().slice(0, 10)}, and model replies vary.
+The set is small, so a one-error difference isn't meaningful.
+The texts were written by an LLM, which may favor tools that use one.
+
+## Reproduction
+
+Follow the steps in the [sentence benchmark](results.md#reproduction), but run \`node texts.mjs\`.
 `,
 );

@@ -88,20 +88,26 @@ ${differences(correct)}
 
 ## Method
 
-- One run on ${new Date().toISOString().slice(0, 10)}. Model replies can vary between runs.
-- ChatGPT wrote the [${results.length} English sentences](sentences.txt). Seven were corrected before the first run.
-- An error counts as fixed if any suggestion for it gives an accepted sentence.
-  The table shows one accepted sentence for each; [the list](sentences.txt) has them all.
-- After a run, two missing accepted answers were added and four debatable sentences were replaced.
-  Every tool had missed two of those four, and only proofd had fixed the other two.
-  Errors fixed went from 46 to 50 for Claude Sonnet, 44 to 46 for Qwen3 4B, and 29 to 33 for LanguageTool.
-  Harper stayed at 17.
-- The set is small, English only, and written by an LLM, which may favor tools that use one.
-- Qwen3 4B was the 4-bit MLX build of \`qwen/qwen3-4b-2507\`.
-- Harper and LanguageTool ran with default settings, LanguageTool through its free public API.
-  Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
+**Data.** ChatGPT wrote the [${results.length} English sentences](sentences.txt), ${withError.length} with an error and ${correct.length} correct.
+Seven were corrected before the first run.
 
-To repeat it, sign in to \`claude\`, serve \`qwen/qwen3-4b-2507\` from LM Studio, and run:
+**Scoring.** An error counts as fixed if any suggestion for it gives an accepted sentence.
+The table shows one accepted sentence per error; the [list](sentences.txt) has them all.
+
+**Settings.** Qwen3 4B was the 4-bit MLX build of \`qwen/qwen3-4b-2507\`.
+Harper and LanguageTool used default settings, LanguageTool through its free public API.
+Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
+
+**Revisions.** After an earlier run, four debatable sentences were replaced and two missing accepted answers were added.
+This raised Claude Sonnet from 46 to 50, Qwen3 4B from 44 to 46, and LanguageTool from 29 to 33.
+Harper stayed at 17.
+
+**Limitations.** These are results from one run on ${new Date().toISOString().slice(0, 10)}, and model replies vary.
+The set is small and written by an LLM, which may favor tools that use one.
+
+## Reproduction
+
+Sign in to \`claude\`, serve \`qwen/qwen3-4b-2507\` from LM Studio, and run:
 
 \`\`\`sh
 cargo build --release && cd benchmark && npm install && node run.mjs

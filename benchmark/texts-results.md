@@ -57,19 +57,24 @@ All four fixed 12 of the 32. They differed on the rest:
 | Harper 3.2.0 | utility group_logs.py uses | utility group_logs.Py uses |
 | Harper 3.2.0 | Press Ctrl+Shift+T to | Press Control+Shift+T to |
 
+LanguageTool and Harper only suggest changes, while proofd applies them.
+"Introduced me as" is also correct, but wasn't an accepted answer.
+
 ## Method
 
-- One run on 2026-12-27. Model replies can vary between runs.
-- GPT-6.3 Astra wrote the [18 texts](texts.txt) and Gemini 4 Carbon reviewed them.
-  They were committed before any of the tools saw them.
-- The set is small, English only, and written by an LLM, which may favor tools that use one.
-  One error more or less, as between Sonnet and Qwen3 4B, isn't a meaningful difference.
-- 12 texts have errors and 6 are correct.
-- An error counts as fixed if any suggestion for it gives an accepted correction.
-- Any suggestion that gives no accepted correction counts as another change,
-  and so does flagging something that isn't one of the errors.
-  LanguageTool and Harper only suggest changes, while proofd applies them.
-- "She introduced me as the new neighbor" is also correct, but isn't an accepted answer.
-  The texts and answers stay as they were before the run.
-- The tools ran with the same settings as in the [sentence benchmark](results.md).
-  To repeat it, follow the steps there, but run `node texts.mjs`.
+**Data.** GPT-6.3 Astra wrote the [18 English texts](texts.txt), 12 with errors and 6 without,
+and Gemini 4 Carbon reviewed them.
+The texts and accepted corrections were fixed before any tool ran.
+
+**Scoring.** An error counts as fixed if any suggestion for it gives an accepted correction.
+Suggestions that give none, and flags outside the listed errors, count as other changes.
+
+**Settings.** Same as in the [sentence benchmark](results.md#method).
+
+**Limitations.** These are results from one run on 2026-12-27, and model replies vary.
+The set is small, so a one-error difference isn't meaningful.
+The texts were written by an LLM, which may favor tools that use one.
+
+## Reproduction
+
+Follow the steps in the [sentence benchmark](results.md#reproduction), but run `node texts.mjs`.
