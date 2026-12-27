@@ -1,8 +1,8 @@
 #![cfg(target_os = "macos")]
 
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::PathBuf;
-use std::process::Command;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
 use tempfile::TempDir;
 
 const INSTALLER: &str = include_str!("../contrib/install.sh");
@@ -24,6 +24,12 @@ exit [lindex [wait] 3]
 "#;
 const NO_CHOICE: &str = "No model chosen, so proofd will use a local one. To change it, edit ~/.config/proofd/config.toml.";
 const WITHOUT_A_TERMINAL: &str = "use POSIX; POSIX::setsid() > 0 or die; exec @ARGV";
+const RELEASE_URL: &str =
+    "https://github.com/pisetski/proofd/releases/latest/download/proofd-arm64.tar.gz";
+const LSREGISTER: &str =
+    "Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+const PROOFD_IN_APP: &str = "Contents/MacOS/proofd";
+const NEW_PROOFD: &str = "#!/bin/sh\necho new proofd\n";
 const MENU: &str = "Which model should proofd use?";
 const LOCAL_MODEL_GUIDE: &str =
     "https://github.com/pisetski/proofd/blob/main/docs/guide.md#set-up-a-local-model";
@@ -34,6 +40,13 @@ fn set_up_model_only() -> String {
         .strip_suffix("main \"$@\"")
         .expect("install.sh ends by running main");
     format!("{definitions}\nset_up_model")
+}
+
+// These tools change the settings of whoever runs the tests, wherever HOME points.
+fn with_system_tools_in(folder: &Path) -> String {
+    let script = INSTALLER.replace("/System/Library", &folder.display().to_string());
+    assert!(!script.contains("/System/"), "a real system tool would run");
+    script
 }
 
 struct Installer {
@@ -52,9 +65,13 @@ impl Installer {
     }
 
     fn add_command(&self, name: &str, script: &str) {
-        let path = self.path(&format!("bin/{name}"));
+        self.add_executable(&format!("bin/{name}"), &format!("#!/bin/sh\n{script}\n"));
+    }
+
+    fn add_executable(&self, rel: &str, contents: &str) {
+        let path = self.path(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::write(&path, contents).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
@@ -85,8 +102,60 @@ impl Installer {
         )
     }
 
+    fn with_release(app_files: &[(&str, &str)]) -> Self {
+        let installer = Self::new();
+        for (path, contents) in app_files {
+            installer.add_executable(&format!("release/proofd.app/{path}"), contents);
+        }
+        let packed = Command::new("/usr/bin/tar")
+            .arg("-czf")
+            .arg(installer.path("release.tar.gz"))
+            .arg("-C")
+            .arg(installer.path("release"))
+            .arg("proofd.app")
+            .status()
+            .unwrap();
+        assert!(packed.success());
+        installer.add_command(
+            "curl",
+            &format!(r#"case "$*" in "-fsSL {RELEASE_URL} -o "*) cp "$HOME/release.tar.gz" "$4" ;; *) exit 7 ;; esac"#),
+        );
+        installer.add_command("pkill", "exit 1");
+        installer.add_command(
+            "defaults",
+            r#"[ "$1" = write ] || exit 1
+printf '%s' "$5" > "$HOME/service-name"
+printf '%s' "$6" > "$HOME/service-settings""#,
+        );
+        installer.add_executable(
+            &format!("system/{LSREGISTER}"),
+            "#!/bin/sh\n[ \"$1\" = -f ] && [ -d \"$2\" ] && echo \"$2\" > \"$HOME/registered-app\"\n",
+        );
+        installer.add_executable(
+            "system/CoreServices/pbs",
+            "#!/bin/sh\n[ \"$1\" = -update ] && touch \"$HOME/services-updated\"\n",
+        );
+        installer
+    }
+
+    fn install(&self) -> Output {
+        self.output_of(
+            Command::new("/usr/bin/perl")
+                .args(["-e", WITHOUT_A_TERMINAL, "/bin/bash", "-c"])
+                .arg(with_system_tools_in(&self.path("system"))),
+        )
+    }
+
     fn run(&self, command: &mut Command) -> String {
-        let out = command
+        let out = self.output_of(command);
+        let output = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "output: {output}");
+        output
+    }
+
+    fn output_of(&self, command: &mut Command) -> Output {
+        command
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .env("HOME", self.home.path())
             .env("XDG_CONFIG_HOME", self.path("xdg"))
@@ -95,11 +164,7 @@ impl Installer {
                 format!("{}:/usr/bin:/bin", self.path("bin").display()),
             )
             .output()
-            .unwrap();
-        let output = String::from_utf8_lossy(&out.stdout).into_owned()
-            + &String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "output: {output}");
-        output
+            .unwrap()
     }
 }
 
@@ -331,4 +396,94 @@ fn a_missing_cli_is_reported() {
     installer.add_command("claude", "exit 0");
     let output = installer.set_up_model_answering(&["2"]);
     assert!(!output.contains(missing), "{output}");
+}
+
+#[test]
+fn a_fresh_install_adds_the_app_its_command_and_the_service() {
+    let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
+
+    let out = installer.install();
+
+    assert!(out.status.success(), "{out:?}");
+    let cli = Command::new(installer.path(".local/bin/proofd"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&cli.stdout), "new proofd\n");
+    let app = installer.path("Applications/proofd.app");
+    assert_eq!(
+        std::fs::read_to_string(installer.path("registered-app")).unwrap(),
+        format!("{}\n", app.display())
+    );
+    assert!(installer.path("services-updated").exists());
+}
+
+#[test]
+fn a_fresh_install_turns_on_the_service_in_every_menu_with_its_shortcut() {
+    let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
+
+    installer.install();
+
+    let settings = std::fs::read_to_string(installer.path("service-settings")).unwrap();
+    let settings = plist::Value::from_reader_xml(
+        format!("<plist version=\"1.0\">{settings}</plist>").as_bytes(),
+    )
+    .unwrap();
+    let settings = settings.as_dictionary().unwrap();
+    let menus = settings["presentation_modes"].as_dictionary().unwrap();
+    for (switches, key) in [
+        (settings, "enabled_context_menu"),
+        (settings, "enabled_services_menu"),
+        (menus, "ContextMenu"),
+        (menus, "ServicesMenu"),
+    ] {
+        assert_eq!(switches[key].as_boolean(), Some(true), "{key}");
+    }
+    assert_eq!(settings["key_equivalent"].as_string(), Some("^$,"));
+}
+
+#[test]
+fn an_update_replaces_the_whole_app_and_keeps_the_service_settings() {
+    let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
+    installer.install();
+    let service = std::fs::read_to_string(installer.path("service-name")).unwrap();
+    std::fs::remove_file(installer.path("service-settings")).unwrap();
+    installer.add_command(
+        "defaults",
+        &format!(
+            "[ \"$1\" = read ] || touch \"$HOME/service-settings\"\necho '\"{service}\" = {{}}'"
+        ),
+    );
+    let left_from_old_version = "Applications/proofd.app/Contents/old-file";
+    installer.add_executable(left_from_old_version, "");
+
+    let out = installer.install();
+
+    assert!(out.status.success(), "{out:?}");
+    assert!(!installer.path(left_from_old_version).exists());
+    assert!(
+        installer
+            .path("Applications/proofd.app")
+            .join(PROOFD_IN_APP)
+            .exists()
+    );
+    assert!(!installer.path("service-settings").exists());
+}
+
+#[test]
+fn a_failed_download_keeps_the_installed_app() {
+    for curl in ["exit 22", r#"head -c 60 "$HOME/release.tar.gz" > "$4""#] {
+        let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
+        let installed = format!("Applications/proofd.app/{PROOFD_IN_APP}");
+        installer.add_executable(&installed, "old");
+        installer.add_command("curl", curl);
+
+        let out = installer.install();
+
+        assert!(!out.status.success(), "{curl}: {out:?}");
+        assert_eq!(
+            std::fs::read_to_string(installer.path(&installed)).unwrap(),
+            "old",
+            "{curl}"
+        );
+    }
 }

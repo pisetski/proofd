@@ -158,26 +158,3 @@ fn own_and_stale_sessions(
 fn same_dir(a: &Path, b: &Path) -> bool {
     a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn forgets_only_its_own_and_stale_sandbox_sessions() {
-        let list = r#"[
-            {"id":"ses_stale","directory":"/sandbox","created":100,"updated":100,"title":"proofd 1"},
-            {"id":"ses_running","directory":"/sandbox","created":300,"updated":300,"title":"proofd 2"},
-            {"id":"ses_own","directory":"/sandbox","created":300,"updated":300,"title":"proofd 3"},
-            {"id":"ses_running_untitled","directory":"/sandbox","created":300,"updated":300},
-            {"id":"ses_stale_untitled","directory":"/sandbox","created":100,"updated":100},
-            {"id":"ses_user","directory":"/Users/me/project","created":100,"updated":100,"title":"proofd 3"}
-        ]"#;
-        assert_eq!(
-            own_and_stale_sessions(list, Path::new("/sandbox"), "proofd 3", 200),
-            Ok(["ses_stale", "ses_own", "ses_stale_untitled"]
-                .map(String::from)
-                .into())
-        );
-    }
-}

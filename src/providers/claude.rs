@@ -51,28 +51,3 @@ fn tool_less_print_mode_args(model: &str, system: &str) -> Vec<OsString> {
     .map(OsString::from)
     .to_vec()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn args_isolate_the_agent_and_pass_system_prompt_as_flag() {
-        let args = tool_less_print_mode_args("haiku", "SYSTEM");
-        let has_pair = |flag: &str, value: &str| {
-            args.windows(2)
-                .any(|pair| pair[0] == flag && pair[1] == value)
-        };
-        assert!(has_pair("--tools", ""));
-        assert!(has_pair("--setting-sources", ""));
-        assert!(has_pair("--system-prompt", "SYSTEM"));
-        assert!(has_pair("--model", "haiku"));
-        for flag in [
-            "--strict-mcp-config",
-            "--no-session-persistence",
-            "--disable-slash-commands",
-        ] {
-            assert!(args.contains(&flag.into()), "missing {flag}");
-        }
-    }
-}

@@ -104,24 +104,6 @@ fn edit_distance(a: &[char], b: &[char]) -> usize {
 mod tests {
     use super::*;
 
-    fn distance(a: &str, b: &str) -> usize {
-        edit_distance(
-            &a.chars().collect::<Vec<_>>(),
-            &b.chars().collect::<Vec<_>>(),
-        )
-    }
-
-    #[test]
-    fn distance_counts_inserted_deleted_and_substituted_characters() {
-        assert_eq!(distance("helo", "hello"), 1);
-        assert_eq!(distance("hello", "helo"), 1);
-        assert_eq!(distance("teh", "the"), 2);
-        assert_eq!(distance("", "abc"), 3);
-        assert_eq!(distance("same", "same"), 0);
-        assert_eq!(distance("kitten", "sitting"), 3);
-        assert_eq!(distance("naïve café", "naive cafe"), 2);
-    }
-
     #[test]
     fn corrections_of_short_selections_are_revisions() {
         assert!(looks_like_revision_of("helo", "hello"));

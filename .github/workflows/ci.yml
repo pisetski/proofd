@@ -13,6 +13,7 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      - run: clang -fsyntax-only -fobjc-arc -Wall -Werror macos/*.m
       - run: cargo test
       - run: bash macos/build.sh "$RUNNER_TEMP/proofd-build"
 

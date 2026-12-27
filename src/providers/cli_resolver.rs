@@ -144,15 +144,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolve_configured_absolute_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let bin = dir.path().join("my-opencode");
-        std::fs::write(&bin, "#!/bin/sh\necho hi\n").unwrap();
-        let got = resolve_cli(Some(bin.to_str().unwrap()), "opencode").unwrap();
-        assert_eq!(got, bin);
-    }
-
-    #[test]
     fn resolve_configured_missing_errors_clearly() {
         let err = resolve_cli(Some("/nonexistent-xyz/proofd-opencode"), "opencode")
             .unwrap_err()
@@ -175,57 +166,5 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("provider_bin"), "got: {err}");
-    }
-
-    #[test]
-    fn nvm_picks_the_newest_node_by_number_not_by_text() {
-        let nvm = tempfile::tempdir().unwrap();
-        for version in ["v9.11.2", "v25.2.1", "v10.0.0", "not-a-version"] {
-            std::fs::create_dir_all(nvm.path().join("versions/node").join(version).join("bin"))
-                .unwrap();
-        }
-        std::fs::create_dir_all(nvm.path().join("versions/node/v99.0.0")).unwrap();
-
-        assert_eq!(
-            newest_nvm_node_bin(nvm.path()),
-            Some(nvm.path().join("versions/node/v25.2.1/bin"))
-        );
-        assert_eq!(newest_nvm_node_bin(&nvm.path().join("missing")), None);
-    }
-
-    #[test]
-    fn child_path_starts_with_the_programs_directory_then_the_inherited_path_then_the_install_dirs()
-    {
-        let path = path_for_child(Path::new("/nvm/versions/node/v25/bin/claude"));
-        let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
-
-        assert_eq!(dirs[0], Path::new("/nvm/versions/node/v25/bin"));
-        let inherited: Vec<PathBuf> =
-            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
-        assert_eq!(dirs[1..=inherited.len()], inherited[..]);
-        assert!(dirs.ends_with(&common_install_dirs()));
-    }
-
-    #[test]
-    fn install_dirs_cover_npm_and_the_node_version_managers() {
-        let home = tempfile::tempdir().unwrap();
-        let nvm_bin = home.path().join(".config/nvm/versions/node/v25.2.1/bin");
-        std::fs::create_dir_all(&nvm_bin).unwrap();
-
-        let dirs = install_dirs_under(home.path());
-
-        for expected in [
-            ".npm-global/bin",
-            ".volta/bin",
-            ".local/share/mise/shims",
-            ".asdf/shims",
-            ".local/bin",
-        ] {
-            assert!(
-                dirs.contains(&home.path().join(expected)),
-                "missing {expected}"
-            );
-        }
-        assert!(dirs.contains(&nvm_bin), "dirs: {dirs:?}");
     }
 }

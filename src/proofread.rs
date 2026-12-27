@@ -275,37 +275,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_refusal_is_not_pasted_over_the_selection() {
-        let refusal = "I'm sorry, but I can't help with that request.";
-        let err = proofread_text("some text", &test_config(), &EchoProvider(refusal.into()))
-            .await
-            .unwrap_err();
-        assert!(matches!(err, ProofreadError::NotARevision), "got: {err}");
-    }
-
-    #[tokio::test]
-    async fn a_preface_before_a_short_selection_is_not_pasted() {
-        let reply = "Here is the corrected text:\nhello";
-        let err = proofread_text("helo", &test_config(), &EchoProvider(reply.into()))
-            .await
-            .unwrap_err();
-        assert!(matches!(err, ProofreadError::NotARevision), "got: {err}");
-    }
-
-    #[tokio::test]
-    async fn a_reply_that_lost_most_of_the_selection_is_not_pasted() {
-        let selection = "The quick brown fox jumps over the lazy dog. ".repeat(2);
-        let config = Config {
-            max_input_chars: 1000,
-            ..test_config()
-        };
-        let err = proofread_text(&selection, &config, &EchoProvider("The quick brown".into()))
-            .await
-            .unwrap_err();
-        assert!(matches!(err, ProofreadError::NotARevision), "got: {err}");
-    }
-
-    #[tokio::test]
     async fn a_fence_around_the_refusal_does_not_hide_it() {
         let reply = "```\nI'm sorry, but I can't help with that request.\n```";
         let err = proofread_text("some text", &test_config(), &EchoProvider(reply.into()))

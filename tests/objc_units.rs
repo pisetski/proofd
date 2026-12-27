@@ -7,15 +7,21 @@ fn macos_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("macos")
 }
 
-fn host_sources() -> Vec<PathBuf> {
-    std::fs::read_dir(macos_dir())
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "m"))
-        .collect()
+fn info_plist() -> String {
+    std::fs::read_to_string(macos_dir().join("Info.plist")).unwrap()
+}
+
+fn info_plist_with_a_short_timeout() -> String {
+    let shortened = info_plist().replace("<string>30000</string>", "<string>6000</string>");
+    assert_ne!(shortened, info_plist(), "NSTimeout is no longer 30000");
+    shortened
 }
 
 fn compile_and_run_objc_test(sources: &[&str], test: &str) {
+    compile_and_run_objc_test_with(sources, test, &info_plist(), &[]);
+}
+
+fn compile_and_run_objc_test_with(sources: &[&str], test: &str, info_plist: &str, args: &[&str]) {
     let macos = macos_dir();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join(test);
@@ -34,8 +40,12 @@ fn compile_and_run_objc_test(sources: &[&str], test: &str) {
         String::from_utf8_lossy(&compiled.stderr)
     );
 
+    // NSBundle reads the one beside the binary, once, as the binary starts.
+    let info_plist_path = dir.path().join("Info.plist");
+    std::fs::write(&info_plist_path, info_plist).unwrap();
     let run = Command::new(&binary)
-        .arg(macos.join("Info.plist"))
+        .arg(&info_plist_path)
+        .args(args)
         .output()
         .unwrap();
     assert!(
@@ -55,30 +65,46 @@ fn selection_leaves_out_what_the_app_added() {
     compile_and_run_objc_test(&["Selection.m"], "selection_test");
 }
 
+const SERVICE_SOURCES: [&str; 5] = [
+    "PillReason.m",
+    "ProofdProcess.m",
+    "ProofreadService.m",
+    "Restyle.m",
+    "Selection.m",
+];
+
 #[test]
 fn service_leaves_the_selection_alone_unless_it_has_a_fix() {
+    compile_and_run_objc_test(&SERVICE_SOURCES, "proofread_service_test");
+}
+
+#[test]
+fn service_stops_waiting_before_the_app_does() {
+    compile_and_run_objc_test_with(
+        &SERVICE_SOURCES,
+        "proofread_service_test",
+        &info_plist_with_a_short_timeout(),
+        &["--timeouts"],
+    );
+}
+
+#[test]
+fn the_host_registers_the_service_under_the_port_in_its_info_plist() {
     compile_and_run_objc_test(
         &[
+            "BusyIndicator.m",
             "PillReason.m",
             "ProofdProcess.m",
             "ProofreadService.m",
             "Restyle.m",
             "Selection.m",
+            "ServiceLog.m",
         ],
-        "proofread_service_test",
+        "service_host_test",
     );
 }
 
 #[test]
-fn service_host_sources_compile_without_warnings() {
-    let checked = Command::new("clang")
-        .args(["-fsyntax-only", "-fobjc-arc", "-Wall", "-Werror"])
-        .args(host_sources())
-        .output()
-        .unwrap();
-    assert!(
-        checked.status.success(),
-        "{}",
-        String::from_utf8_lossy(&checked.stderr)
-    );
+fn service_log_starts_over_when_it_is_full() {
+    compile_and_run_objc_test(&["ServiceLog.m"], "service_log_test");
 }

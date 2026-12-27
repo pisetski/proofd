@@ -25,11 +25,20 @@ before you open a pull request:
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+clang -fsyntax-only -fobjc-arc -Wall -Werror macos/*.m
 cargo test
 bash macos/build.sh /tmp/proofd-build
 ```
 
 The code must also compile with Rust 1.88.
+
+After a change to how proofd runs Claude Code, Codex, or OpenCode, check what the real CLI
+sends to its model. A local server stands in for the model, so this needs the CLI but no
+login:
+
+```sh
+cargo test --test real_clis -- --ignored
+```
 
 To try a change in real apps, run `make install`. It replaces your installed copy of
 proofd.

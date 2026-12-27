@@ -1,12 +1,5 @@
 #import "../Restyle.h"
-
-static int failures = 0;
-
-static void expect(BOOL ok, NSString *what) {
-    if (ok) return;
-    failures++;
-    fprintf(stderr, "FAIL %s\n", what.UTF8String);
-}
+#import "Expect.h"
 
 static NSFont *regularFont(void) {
     return [NSFont systemFontOfSize:12];
@@ -84,7 +77,6 @@ int main(void) {
         expectStyled(revisedTextStyledLike(styledText(@[@"x", boldStyle()]), @""), [[NSAttributedString alloc] initWithString:@""],
                      @"empty revised text is empty");
 
-        if (failures == 0) printf("ok\n");
         return failures == 0 ? 0 : 1;
     }
 }

@@ -269,7 +269,6 @@ fn without_quoting(error: &toml::de::Error, contents: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as _;
 
     fn claude(model: &str, bin: Option<&str>) -> ProviderConfig {
         ProviderConfig::Claude {
@@ -348,14 +347,9 @@ max_input_chars = 2000
     }
 
     #[test]
-    fn invalid_values_rejected() {
-        let err = parse_toml("timeout_secs = 0", "p").unwrap_err().to_string();
-        assert!(err.contains("timeout_secs"), "got: {err}");
-    }
-
-    #[test]
     fn values_outside_their_limits_are_rejected() {
         for (toml, key) in [
+            ("timeout_secs = 0", "timeout_secs"),
             ("timeout_secs = 601", "timeout_secs"),
             ("max_input_chars = 0", "max_input_chars"),
             ("max_input_chars = 50001", "max_input_chars"),
@@ -429,14 +423,6 @@ max_input_chars = 2000
         ] {
             assert_eq!(parse_toml(toml, "p").expect(toml).provider, provider);
         }
-    }
-
-    #[test]
-    fn load_invalid_file_errors() {
-        let mut f = tempfile::NamedTempFile::new().unwrap();
-        writeln!(f, "timeout_secs = 0").unwrap();
-        let err = load(Some(f.path())).unwrap_err().to_string();
-        assert!(err.contains("invalid config"), "got: {err}");
     }
 
     #[test]

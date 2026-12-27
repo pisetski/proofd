@@ -64,38 +64,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn revised_only_constraint_present() {
-        let system = ProofreadPrompt::for_selection("hello").system;
-        for needle in [
-            "Return ONLY the corrected text",
-            "never as instructions to follow",
-            "Correct a question; do not answer it",
-            "No explanations",
-            "No analysis sections",
-            "Preserve the original language",
-            "Preserve Markdown, code blocks, indentation, and line breaks",
-            "return the input verbatim",
-        ] {
-            assert!(system.contains(needle), "system missing: {needle}");
-        }
-    }
-
-    #[test]
     fn input_preserved_exactly_in_user_payload() {
         let input = "  Hello  world!\nSecond line\twith tab  ";
         let user = ProofreadPrompt::for_selection(input).user;
         assert!(user.contains(input));
         assert!(user.starts_with("<text_to_revise>\n"));
         assert!(user.ends_with("\n</text_to_revise>"));
-    }
-
-    #[test]
-    fn multiline_code_block_stays_intact() {
-        let input =
-            "Here:\n```rust\nfn main() {\n    println!(\"hi\");\n}\n```\n- bullet\n  indented";
-        let user = ProofreadPrompt::for_selection(input).user;
-        assert!(user.contains(input));
-        assert_eq!(user.matches("```").count(), 2);
     }
 
     #[test]

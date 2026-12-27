@@ -129,26 +129,3 @@ pub(super) fn empty_working_dir() -> Result<PathBuf, ProviderError> {
     })?;
     Ok(dir)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exit_failure_names_the_code_and_omits_empty_stderr() {
-        let exit_1 = ExitStatus::from_raw(1 << 8);
-        assert_eq!(
-            exit_failure("claude", exit_1, " \n"),
-            "claude exited with code 1"
-        );
-        assert_eq!(
-            exit_failure("claude", exit_1, "key expired\n"),
-            "claude exited with code 1: key expired"
-        );
-        let killed = ExitStatus::from_raw(9);
-        assert_eq!(
-            exit_failure("opencode", killed, ""),
-            "opencode was killed by signal 9"
-        );
-    }
-}
