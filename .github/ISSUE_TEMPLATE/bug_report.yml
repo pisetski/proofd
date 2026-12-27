@@ -1,0 +1,50 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [troubleshooting guide](https://github.com/pisetski/proofd/blob/main/docs/guide.md#troubleshooting) explains the messages on the badge. For questions, use [Discussions](https://github.com/pisetski/proofd/discussions). Report vulnerabilities [privately](https://github.com/pisetski/proofd/security/advisories/new).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the steps, what you expected, and any message on the badge. A short sample text helps.
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: App
+      description: Where you selected the text, or "terminal"
+      placeholder: Notes
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      placeholder: Qwen3 4B in LM Studio
+    validations:
+      required: true
+  - type: input
+    id: proofd-version
+    attributes:
+      label: proofd version
+      description: Run `proofd --version`
+    validations:
+      required: true
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version and chip
+      placeholder: macOS 15.6, M1 Pro
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The last lines of `~/Library/Logs/proofd-service.log`. Remove anything private first.
+      render: text

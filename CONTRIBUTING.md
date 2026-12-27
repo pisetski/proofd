@@ -1,0 +1,47 @@
+# Contributing
+
+Bug reports, fixes, and improvements are welcome. Issues labeled
+[`good first issue`](https://github.com/pisetski/proofd/labels/good%20first%20issue)
+are a good place to start.
+
+Before you write a large change or a new feature, open an issue or a
+[discussion](https://github.com/pisetski/proofd/discussions) to check that it fits.
+
+## What fits
+
+proofd fixes errors in selected text and changes nothing else. Changes that make it
+more accurate, faster, or work in more apps fit well. These don't:
+
+- translating, rewriting, or changing the tone
+- telemetry
+- anything that needs the clipboard or Accessibility permission
+
+## Build and test
+
+[Build from source](docs/guide.md#build-from-source) lists what you need, and
+[How it works](docs/guide.md#how-it-works) explains the parts. Run the same checks as CI
+before you open a pull request:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+bash macos/build.sh /tmp/proofd-build
+```
+
+The code must also compile with Rust 1.88.
+
+To try a change in real apps, run `make install`. It replaces your installed copy of
+proofd.
+
+## Pull requests
+
+- Keep each one to a single change, and add a test for changed behavior.
+- Say which apps and model you tried it with, if it affects them.
+- Use a title like `fix: keep links in Notes`. It becomes the commit message.
+
+## Security
+
+Don't open a public issue for a vulnerability. Use the
+[private report form](https://github.com/pisetski/proofd/security/advisories/new), so it can
+be fixed before the details are public.
