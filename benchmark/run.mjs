@@ -116,7 +116,7 @@ const results = cases.map(({ input, accepted }, i) => {
     if (offered.length === 0) return "missed";
     return offered[0] === input ? "flagged, no suggestion" : offered[0];
   });
-  return { input, hasError, verdicts };
+  return { input, accepted, hasError, verdicts };
 });
 const withError = results.filter(({ hasError }) => hasError);
 const correct = results.filter(({ hasError }) => !hasError);
@@ -126,10 +126,22 @@ const table = (header, rows) => [header, header.map(() => "---"), ...rows].map(r
 const score = (group, checker) =>
   `${group.filter(({ verdicts }) => verdicts[checker] === "✓").length} of ${group.length}`;
 const allRight = ({ verdicts }) => verdicts.every((verdict) => verdict === "✓");
+const withChangeInBold = (input, correction) => {
+  const before = input.split(" ");
+  const after = correction.split(" ");
+  let start = 0;
+  while (start < after.length && after[start] === before[start]) start++;
+  let end = after.length;
+  while (end > start && before.length - after.length + end > start && after[end - 1] === before[before.length - after.length + end - 1]) end--;
+  if (start === end) return correction;
+  return [...after.slice(0, start), `**${after.slice(start, end).join(" ")}**`, ...after.slice(end)].join(" ");
+};
+const withCorrection = ({ input, accepted: [correction] }) =>
+  correction ? `${input}<br>→ ${withChangeInBold(input, correction)}` : input;
 const differences = (group) =>
   table(
     ["Sentence", ...names],
-    group.filter((result) => !allRight(result)).map(({ input, verdicts }) => [input, ...verdicts]),
+    group.filter((result) => !allRight(result)).map((result) => [withCorrection(result), ...result.verdicts]),
   );
 
 writeFileSync(
@@ -158,6 +170,7 @@ ${differences(correct)}
 - One run on ${new Date().toISOString().slice(0, 10)}. Model replies can vary between runs.
 - ChatGPT wrote the [${results.length} English sentences](sentences.txt). Seven were corrected before the first run.
 - An error counts as fixed if any suggestion for it gives an accepted sentence.
+  The table shows one accepted sentence for each; [the list](sentences.txt) has them all.
 - Harper and LanguageTool ran with default settings, LanguageTool through its free public API.
   Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
 
