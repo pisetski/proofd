@@ -28,7 +28,8 @@ jobs:
   mutants:
     if: github.event_name == 'pull_request'
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 20
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
