@@ -1,0 +1,4 @@
+# The other suites test the installer and the macOS app, which cargo-mutants doesn't change.
+additional_cargo_test_args = ["--lib", "--test", "proofread_cli"]
+# Writing to a pipe fails only when its reader is gone, so no test can cause another error.
+exclude_re = ["ErrorKind::BrokenPipe with false in write_then_close_tolerating_early_exit"]

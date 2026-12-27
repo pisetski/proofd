@@ -24,6 +24,46 @@ fn a_cli_started_from_the_services_menu_finds_the_node_beside_it() {
     assert_eq!(text(&out.stdout), "Fixed.");
 }
 
+#[test]
+fn a_cli_on_the_path_is_found_by_its_provider_or_by_the_name_in_provider_bin() {
+    for (cli, setting) in [
+        ("claude", ""),
+        ("my-claude", "provider_bin = \"my-claude\""),
+    ] {
+        let home = FakeHome::with_config(&format!(
+            "provider = \"claude\"\ntimeout_secs = 10\n{setting}"
+        ));
+        write_executable(
+            home.path("tools").join(cli),
+            "#!/bin/sh\ncat >/dev/null\necho Fixed.\n",
+        );
+        let path = format!("{}:{GUI_APP_PATH}", home.path("tools").display());
+
+        let out = home.proofread_with_env("fixd", &[("PATH", &path)]);
+
+        assert_eq!(
+            text(&out.stdout),
+            "Fixed.",
+            "{cli}, stderr: {}",
+            text(&out.stderr)
+        );
+    }
+}
+
+#[test]
+fn a_provider_bin_missing_from_the_path_is_reported_with_that_path() {
+    let home = FakeHome::with_config("provider = \"claude\"\nprovider_bin = \"my-claude\"");
+
+    let out = home.proofread("some text");
+
+    assert_eq!(
+        text(&out.stderr),
+        format!(
+            "proofd: cannot start provider: provider_bin \"my-claude\" not found on PATH ({GUI_APP_PATH})\n"
+        )
+    );
+}
+
 // proofd looks here before the home, so a CLI installed here would answer instead of the stub.
 const SYSTEM_INSTALL_DIRS: [&str; 5] = [
     "/opt/homebrew/bin",
@@ -47,8 +87,9 @@ fn a_cli_in_the_newest_nvm_node_is_found_without_provider_bin() {
     let versions = home.path(".config/nvm/versions/node");
     for (version, reply) in [
         ("v9.11.2", "Old."),
-        ("v25.2.1", "Fixed."),
+        ("v24.9.0", "Fixed."),
         ("v10.0.0", "Old."),
+        ("v18.20.4", "Old."),
         ("not-a-version", "Old."),
     ] {
         let bin = versions.join(version).join("bin");

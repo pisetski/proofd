@@ -241,6 +241,7 @@ mod tests {
             ("`\nteh text\n`", "`\nthe text\n`"),
             ("`a`/teh/`b`", "`a`/the/`b`"),
             ("(https://a.com/x)teh", "(https://a.com/x)the"),
+            ("(https://a.com/x_(y))teh", "(https://a.com/x_(y))the"),
             ("I don`t know, it`s fine.", "I don't know, it's fine."),
             ("`Tis true, I can`t.", "'Tis true, I can't."),
             (

@@ -27,7 +27,10 @@ fn logs_go_to_stderr_not_stdout() {
     let out = home.proofread_with_env("fixd", &[("RUST_LOG", "info")]);
 
     let stderr = text(&out.stderr);
-    assert!(stderr.contains("proofread start"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("proofread start (provider=claude model=haiku "),
+        "stderr: {stderr}"
+    );
     assert!(stderr.contains("proofread ok"), "stderr: {stderr}");
     assert!(
         !stderr.contains('\u{1b}'),
@@ -55,6 +58,22 @@ fn a_provider_failure_says_how_it_ended_and_why() {
             format!("proofd: provider failed: {reason}\n")
         );
     }
+}
+
+#[test]
+fn a_cli_that_stops_before_it_read_the_text_is_reported_with_its_own_reason() {
+    let home = FakeHome::with_claude_stub_and_config(
+        "echo 'key expired' >&2; exit 1",
+        "max_input_chars = 50000",
+    );
+    let more_bytes_than_a_pipe_holds = "é".repeat(50_000);
+
+    let out = home.proofread(&more_bytes_than_a_pipe_holds);
+
+    assert_eq!(
+        text(&out.stderr),
+        "proofd: provider failed: claude exited with code 1: key expired\n"
+    );
 }
 
 #[test]
@@ -87,6 +106,21 @@ fn unknown_argument_prints_usage_and_exits_2() {
 
     assert_eq!(out.status.code(), Some(2));
     assert!(text(&out.stderr).contains("usage: proofd"));
+}
+
+#[test]
+fn without_text_or_arguments_in_a_terminal_it_prints_usage_instead_of_waiting() {
+    let home = FakeHome::with_claude_stub("exit 1");
+
+    let out = Command::new("/usr/bin/script")
+        .args(["-q", "/dev/null", env!("CARGO_BIN_EXE_proofd")])
+        .env("HOME", home.dir.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+
+    assert!(text(&out.stdout).contains("usage: proofd"), "{out:?}");
+    assert_eq!(out.status.code(), Some(2));
 }
 
 #[test]

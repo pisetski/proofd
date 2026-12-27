@@ -174,6 +174,21 @@ fn help_links_to_the_settings_in_the_guide() {
 }
 
 #[test]
+fn help_shows_the_files_in_use_and_which_are_missing() {
+    let home = FakeHome::with_config("");
+    let config = home.path("xdg/proofd/config.toml");
+    let prompt = home.path("xdg/proofd/proofread.md");
+
+    let help = text(&home.proofd().arg("--help").output().unwrap().stdout);
+
+    let help: Vec<&str> = help.lines().collect();
+    let config = format!("config: {}", config.display());
+    let prompt = format!("prompt: {} (not found, using defaults)", prompt.display());
+    assert!(help.contains(&config.as_str()), "{help:?}");
+    assert!(help.contains(&prompt.as_str()), "{help:?}");
+}
+
+#[test]
 fn a_custom_prompt_replaces_the_built_in_instructions() {
     let home = FakeHome::with_claude_stub(
         "printf '%s\\n' \"$@\" > \"$HOME/args.txt\"\ncat >/dev/null\necho Fixed.",

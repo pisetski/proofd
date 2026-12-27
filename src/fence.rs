@@ -16,7 +16,7 @@ pub fn strip_wrapping_fence<'a>(reply: &'a str, selection: &str) -> &'a str {
     if !closes_opening(last) || !last_is_bare_fence || is_several_blocks {
         return reply;
     }
-    reply[first.len() + 1..reply.len() - last.len()].trim()
+    reply[first.len()..reply.len() - last.len()].trim()
 }
 
 fn starts_with_fence(text: &str) -> bool {

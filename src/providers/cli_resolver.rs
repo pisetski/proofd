@@ -152,15 +152,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_configured_bare_name_missing_errors_clearly() {
-        let err = resolve_cli(Some("definitely-not-a-real-binary-xyz"), "opencode")
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("provider_bin"), "got: {err}");
-        assert!(err.contains("not found on PATH"), "got: {err}");
-    }
-
-    #[test]
     fn resolve_missing_binary_mentions_provider_bin() {
         let err = resolve_cli(None, "definitely-not-a-real-binary-xyz")
             .unwrap_err()

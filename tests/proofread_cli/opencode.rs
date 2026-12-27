@@ -3,6 +3,7 @@ use crate::support::{
     FakeHome, KillProcessOnDrop, eventually, failure_pill_shown_for, has_pair, lines, send_signal,
     text, write_executable,
 };
+use std::os::unix::fs::symlink;
 use std::process::Output;
 use std::time::Duration;
 
@@ -222,6 +223,19 @@ fn the_part_of_an_opencode_model_after_the_hash_sets_its_reasoning() {
 }
 
 #[test]
+fn each_opencode_session_gets_a_title_of_its_own() {
+    let home = opencode_home(REPLY_FIXED, "timeout_secs = 10");
+    let title_of_a_new_session = || {
+        home.proofread("fixd");
+        let args = lines(home.path("args.txt"));
+        let title = args.iter().skip_while(|arg| *arg != "--title").nth(1);
+        title.expect("a --title").clone()
+    };
+
+    assert_ne!(title_of_a_new_session(), title_of_a_new_session());
+}
+
+#[test]
 fn opencode_cleanup_spares_the_session_of_another_running_proofd() {
     for version in [OPENCODE_1, OPENCODE_2] {
         let home = FakeHome::with_cli_stub(
@@ -322,6 +336,7 @@ fn forget_sessions_with(on_list: &str, on_delete: &str) -> (FakeHome, Output) {
         "",
     );
     std::fs::create_dir(home.path("sandbox")).unwrap();
+    symlink(home.path("sandbox"), home.path("link-to-sandbox")).unwrap();
     let out = home
         .proofd()
         .arg("--forget-opencode-sessions")
@@ -338,6 +353,8 @@ fn forget_sessions_with(on_list: &str, on_delete: &str) -> (FakeHome, Output) {
 fn only_the_named_session_and_old_ones_in_the_sandbox_are_forgotten() {
     let list = r#"session() { printf '{"id":"%s","directory":"%s","created":%s,"updated":1%s}' "$1" "$2" "$3" "$4"; }
     echo "[$(session ses_old "$HOME/sandbox" 100 ',"title":"proofd 1"'),"
+    echo "$(session ses_old_by_another_path "$HOME/link-to-sandbox" 100),"
+    echo "$(session ses_just_young_enough "$HOME/sandbox" 200),"
     echo "$(session ses_running "$HOME/sandbox" 300 ',"title":"proofd 2"'),"
     echo "$(session ses_own "$HOME/sandbox" 300 ',"title":"proofd 3"'),"
     echo "$(session ses_running_untitled "$HOME/sandbox" 300),"
@@ -349,7 +366,12 @@ fn only_the_named_session_and_old_ones_in_the_sandbox_are_forgotten() {
     assert!(out.status.success(), "stderr: {}", text(&out.stderr));
     assert_eq!(
         lines(home.path("deleted.txt")),
-        ["ses_old", "ses_own", "ses_old_untitled"]
+        [
+            "ses_old",
+            "ses_old_by_another_path",
+            "ses_own",
+            "ses_old_untitled"
+        ]
     );
 }
 
