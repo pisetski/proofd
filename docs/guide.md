@@ -57,7 +57,7 @@ provider = "codex"
 model = "gpt-6-luna"
 ```
 
-Log in with `codex login` first. proofd asks for low reasoning.
+proofd asks for low reasoning.
 
 proofd ignores your Codex config and turns off its tools, but Codex still adds your global
 `AGENTS.md` to each request. If the text names one of your skills, like `$my-skill`, Codex
@@ -67,7 +67,7 @@ This was tested with Codex 0.171, which gives the model no tools. If another ver
 offers one and the model uses it, proofd stops Codex and rejects the reply. Codex also
 runs in its read-only sandbox.
 
-### opencode
+### OpenCode
 
 ```toml
 provider = "opencode"
@@ -81,7 +81,7 @@ its provider [keeps no data and doesn't train on it](https://opencode.ai/docs/ze
 For other models, run `opencode models`. OpenCode's own free models don't work, because
 they refuse requests that offer no tools.
 
-opencode saves a session for each request, and proofd deletes it afterwards.
+OpenCode saves a session for each request, and proofd deletes it afterwards.
 
 ## Change the settings
 

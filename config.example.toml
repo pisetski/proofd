@@ -14,7 +14,7 @@ model = "qwen/qwen3-4b-2507"
 # provider = "codex"
 # model = "gpt-6-luna"
 
-# opencode
+# OpenCode
 # provider = "opencode"
 # model = "opencode/glm-5.3-flash#low"  # the part after # sets the reasoning
 
