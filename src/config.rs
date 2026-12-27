@@ -27,10 +27,23 @@ pub struct Config {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProviderConfig {
-    Claude { model: String, bin: Option<String> },
-    Opencode { model: String, bin: Option<String> },
-    Codex { model: String, bin: Option<String> },
-    OpenAICompat { model: String, base_url: String },
+    Claude {
+        model: String,
+        bin: Option<String>,
+    },
+    Opencode {
+        model: String,
+        bin: Option<String>,
+    },
+    Codex {
+        model: String,
+        bin: Option<String>,
+    },
+    OpenAICompat {
+        model: String,
+        base_url: String,
+        api_key: Option<String>,
+    },
 }
 
 impl std::fmt::Display for ProviderConfig {
@@ -51,6 +64,7 @@ impl Default for Config {
             provider: ProviderConfig::OpenAICompat {
                 model: DEFAULT_LOCAL_MODEL.to_string(),
                 base_url: DEFAULT_LOCAL_SERVER.to_string(),
+                api_key: None,
             },
             timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
             max_input_chars: DEFAULT_MAX_INPUT_CHARS,
@@ -77,6 +91,7 @@ struct ConfigFile {
     provider: ProviderKind,
     model: Option<String>,
     base_url: Option<String>,
+    api_key: Option<toml::Value>,
     provider_bin: Option<String>,
     timeout_secs: u64,
     max_input_chars: usize,
@@ -88,6 +103,7 @@ impl Default for ConfigFile {
             provider: ProviderKind::default(),
             model: None,
             base_url: None,
+            api_key: None,
             provider_bin: None,
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             max_input_chars: DEFAULT_MAX_INPUT_CHARS,
@@ -118,33 +134,39 @@ impl TryFrom<ConfigFile> for ProviderConfig {
 
     fn try_from(file: ConfigFile) -> Result<Self, String> {
         let model = file.model.as_deref().and_then(non_blank);
-        let base_url = file.base_url.as_deref();
-        let bin = file.provider_bin.as_deref();
         match file.provider {
             ProviderKind::Claude => Ok(Self::Claude {
                 model: model.unwrap_or_else(|| DEFAULT_CLAUDE_MODEL.to_string()),
-                bin: cli_path(bin, base_url)?,
+                bin: cli_path(&file)?,
             }),
             ProviderKind::Opencode => Ok(Self::Opencode {
                 model: model.unwrap_or_else(|| DEFAULT_OPENCODE_MODEL.to_string()),
-                bin: cli_path(bin, base_url)?,
+                bin: cli_path(&file)?,
             }),
             ProviderKind::Codex => Ok(Self::Codex {
                 model: model.unwrap_or_else(|| DEFAULT_CODEX_MODEL.to_string()),
-                bin: cli_path(bin, base_url)?,
+                bin: cli_path(&file)?,
             }),
             ProviderKind::OpenAICompat => {
-                if bin.is_some() {
+                if file.provider_bin.is_some() {
                     return Err(
                         "`provider_bin` does not apply to provider = \"openai-compat\"".to_string(),
                     );
                 }
-                let base_url = base_url
+                let base_url = file
+                    .base_url
+                    .as_deref()
                     .and_then(non_blank)
                     .unwrap_or_else(|| DEFAULT_LOCAL_SERVER.to_string());
                 Ok(Self::OpenAICompat {
                     model: model.unwrap_or_else(|| DEFAULT_LOCAL_MODEL.to_string()),
                     base_url: base_url.trim_end_matches('/').to_string(),
+                    api_key: file
+                        .api_key
+                        .as_ref()
+                        .map(usable_api_key)
+                        .transpose()?
+                        .flatten(),
                 })
             }
         }
@@ -167,12 +189,28 @@ fn require_within<T: PartialOrd + std::fmt::Display>(
 }
 
 // Ignoring `base_url` would send text meant for a local server to a cloud model.
-fn cli_path(bin: Option<&str>, base_url: Option<&str>) -> Result<Option<String>, String> {
-    if base_url.is_some() {
-        return Err("`base_url` needs provider = \"openai-compat\"".to_string());
+fn cli_path(file: &ConfigFile) -> Result<Option<String>, String> {
+    for (key, is_set) in [
+        ("base_url", file.base_url.is_some()),
+        ("api_key", file.api_key.is_some()),
+    ] {
+        if is_set {
+            return Err(format!("`{key}` needs provider = \"openai-compat\""));
+        }
     }
+    let bin = file.provider_bin.as_deref();
     bin.map(|bin| non_blank(bin).ok_or("`provider_bin` must not be empty".to_string()))
         .transpose()
+}
+
+// A String field would make the TOML parser's error show the value.
+fn usable_api_key(value: &toml::Value) -> Result<Option<String>, String> {
+    let key = value
+        .as_str()
+        .map(str::trim)
+        .filter(|key| key.chars().all(|c| c.is_ascii_graphic()))
+        .ok_or("`api_key` must be in quotes and have no spaces or line breaks")?;
+    Ok(non_blank(key))
 }
 
 fn non_blank(value: &str) -> Option<String> {
@@ -212,8 +250,20 @@ fn parse_toml(contents: &str, path_for_errors: &str) -> Result<Config, ConfigErr
         path: path_for_errors.to_string(),
         msg,
     };
-    let file: ConfigFile = toml::from_str(contents).map_err(|e| invalid(e.to_string()))?;
+    let file: ConfigFile =
+        toml::from_str(contents).map_err(|e| invalid(without_quoting(&e, contents)))?;
     file.try_into().map_err(invalid)
+}
+
+// The error's own text quotes the line, which may hold the API key, and errors end up in a log.
+fn without_quoting(error: &toml::de::Error, contents: &str) -> String {
+    let message = error.message();
+    let Some(span) = error.span() else {
+        return message.to_string();
+    };
+    let before = &contents.as_bytes()[..span.start];
+    let line = 1 + before.iter().filter(|&&byte| byte == b'\n').count();
+    format!("line {line}: {message}")
 }
 
 #[cfg(test)]
@@ -246,6 +296,7 @@ mod tests {
         ProviderConfig::OpenAICompat {
             model: model.to_string(),
             base_url: base_url.to_string(),
+            api_key: None,
         }
     }
 
@@ -279,6 +330,7 @@ max_input_chars = 2000
                 provider: ProviderConfig::OpenAICompat {
                     model: "llama3".to_string(),
                     base_url: "http://localhost:11434/v1".to_string(),
+                    api_key: None,
                 },
                 timeout: Duration::from_secs(20),
                 max_input_chars: 2000,
@@ -335,6 +387,10 @@ max_input_chars = 2000
                 "provider = \"openai-compat\"\nmodel = \"m\"\nbase_url = \"http://localhost/v1\"\nprovider_bin = \"claude\"",
                 "`provider_bin` does not apply to provider = \"openai-compat\"",
             ),
+            (
+                "provider = \"claude\"\napi_key = \"sk-secret\"",
+                "`api_key` needs provider = \"openai-compat\"",
+            ),
         ] {
             let err = parse_toml(toml, "p").expect_err(toml).to_string();
             assert!(err.contains(message), "{toml}: {err}");
@@ -355,6 +411,7 @@ max_input_chars = 2000
             ("", lm_studio()),
             ("provider = \"openai-compat\"", lm_studio()),
             ("model = \" \"\nbase_url = \" \"", lm_studio()),
+            ("api_key = \" \"", lm_studio()),
             (
                 "model = \"llama3\"",
                 openai_compat("llama3", "http://localhost:1234/v1"),

@@ -130,39 +130,54 @@ fn accept_within(listener: &TcpListener, deadline: Duration) -> TcpStream {
 }
 
 fn serve_one_request(status: &str, body: &str) -> (String, JoinHandle<RecordedRequest>) {
+    let (base_url, server) = serve_requests([(status, body)]);
+    let only_request = std::thread::spawn(move || {
+        let [request] = server.join().unwrap();
+        request
+    });
+    (base_url, only_request)
+}
+
+fn serve_requests<const N: usize>(
+    replies: [(&str, &str); N],
+) -> (String, JoinHandle<[RecordedRequest; N]>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
-    let response = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
+    let responses = replies.map(|(status, body)| {
+        format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    });
     let handle = std::thread::spawn(move || {
-        let mut stream = accept_within(&listener, REQUEST_DEADLINE);
-        let mut reader = BufReader::new(stream.try_clone().unwrap());
-        let mut head = String::new();
-        loop {
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            if line.trim().is_empty() {
-                break;
+        responses.map(|response| {
+            let mut stream = accept_within(&listener, REQUEST_DEADLINE);
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut head = String::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                head.push_str(&line);
             }
-            head.push_str(&line);
-        }
-        let content_length = head
-            .lines()
-            .find_map(|line| {
-                let (name, value) = line.split_once(':')?;
-                name.eq_ignore_ascii_case("content-length")
-                    .then(|| value.trim().parse::<usize>().unwrap())
-            })
-            .unwrap_or(0);
-        let mut body = vec![0; content_length];
-        reader.read_exact(&mut body).unwrap();
-        stream.write_all(response.as_bytes()).unwrap();
-        RecordedRequest {
-            head,
-            body: String::from_utf8(body).unwrap(),
-        }
+            let content_length = head
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().unwrap())
+                })
+                .unwrap_or(0);
+            let mut body = vec![0; content_length];
+            reader.read_exact(&mut body).unwrap();
+            stream.write_all(response.as_bytes()).unwrap();
+            RecordedRequest {
+                head,
+                body: String::from_utf8(body).unwrap(),
+            }
+        })
     });
     (base_url, handle)
 }
@@ -1084,6 +1099,104 @@ fn openai_compat_posts_chat_completion_without_credentials() {
     assert_eq!(body["messages"][1]["role"], "user");
     let user = body["messages"][1]["content"].as_str().unwrap();
     assert!(user.contains("this are a sentense"), "user message: {user}");
+}
+
+#[test]
+fn openai_compat_sends_the_api_key_and_never_logs_it() {
+    let (base_url, server) = serve_one_request(
+        "200 OK",
+        r#"{"choices":[{"message":{"role":"assistant","content":"This is a sentence."}}]}"#,
+    );
+    let home = FakeHome::with_config(&format!(
+        "base_url = \"{base_url}\"\napi_key = \" sk-secret \"\n"
+    ));
+
+    let out = home.proofread_with_env("this are a sentense", &[("RUST_LOG", "trace")]);
+
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "stderr: {stderr}");
+    let head = server.join().unwrap().head.to_ascii_lowercase();
+    assert!(
+        head.contains("authorization: bearer sk-secret\r\n"),
+        "head: {head}"
+    );
+    assert!(stderr.contains("proofread start"), "stderr: {stderr}");
+    assert!(!stderr.contains("sk-secret"), "stderr: {stderr}");
+}
+
+#[test]
+fn a_mistake_in_the_config_is_reported_without_showing_the_api_key() {
+    for mistake in [
+        "api_key = sk-secret",
+        "api_key = \"sk-secret",
+        "apikey = \"sk-secret\"",
+        "api_key = \"sk-secret\" timeout_secs = 5",
+    ] {
+        let home = FakeHome::with_config(&format!("timeout_secs = 10\n{mistake}\n"));
+
+        let out = home.proofread("some text");
+
+        assert_eq!(failure_pill_shown_for(&out), "Check proofd config");
+        let stderr = text(&out.stderr);
+        assert!(stderr.contains("line 2: "), "{mistake}: {stderr}");
+        assert!(!stderr.contains("sk-secret"), "{mistake}: {stderr}");
+    }
+}
+
+#[test]
+fn an_unusable_api_key_is_a_config_error_that_does_not_show_it() {
+    for value in ["4921", "[\"4921\"]", "\"49\\n4921\"", "\"4921 4921\""] {
+        let home = FakeHome::with_config(&format!(
+            "base_url = \"http://127.0.0.1:1/v1\"\napi_key = {value}\n"
+        ));
+
+        let out = home.proofread("some text");
+
+        let stderr = text(&out.stderr);
+        assert_eq!(
+            failure_pill_shown_for(&out),
+            "Check proofd config",
+            "{value}: {stderr}"
+        );
+        assert!(stderr.contains("`api_key` must"), "{value}: {stderr}");
+        assert!(!stderr.contains("4921"), "{value}: {stderr}");
+    }
+}
+
+#[test]
+fn openai_compat_asks_again_without_a_temperature_the_model_does_not_support() {
+    let refusal = r#"{"error":{"message":"Unsupported value: 'temperature' does not support 0.2 with this model.","param":"temperature"}}"#;
+    let (base_url, server) = serve_requests([
+        ("400 Bad Request", refusal),
+        ("200 OK", &chat_reply("This is a sentence.", "stop")),
+    ]);
+
+    let out = FakeHome::with_openai_server(&base_url).proofread("this are a sentense");
+
+    assert!(out.status.success(), "stderr: {}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "This is a sentence.");
+    let [mut first, second] = server
+        .join()
+        .unwrap()
+        .map(|request| serde_json::from_str::<serde_json::Value>(&request.body).unwrap());
+    let temperature = first.as_object_mut().unwrap().remove("temperature");
+    assert_eq!(temperature, Some(serde_json::json!(0.2)));
+    assert_eq!(first, second);
+}
+
+#[test]
+fn an_api_key_repeated_in_the_servers_error_is_not_shown() {
+    let (base_url, server) = serve_one_request("401 Unauthorized", "invalid key: sk-secret");
+    let home = FakeHome::with_config(&format!(
+        "base_url = \"{base_url}\"\napi_key = \"sk-secret\"\n"
+    ));
+
+    let out = home.proofread("some text");
+    server.join().unwrap();
+
+    let stderr = text(&out.stderr);
+    assert!(stderr.contains("invalid key: "), "stderr: {stderr}");
+    assert!(!stderr.contains("sk-secret"), "stderr: {stderr}");
 }
 
 #[test]

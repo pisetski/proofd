@@ -51,9 +51,14 @@ impl AnyProvider {
             ProviderConfig::Claude { model, bin } => Self::Claude(ClaudeCli { model, bin }),
             ProviderConfig::Opencode { model, bin } => Self::Opencode(OpencodeCli { model, bin }),
             ProviderConfig::Codex { model, bin } => Self::Codex(CodexCli { model, bin }),
-            ProviderConfig::OpenAICompat { model, base_url } => Self::OpenAICompat(OpenAICompat {
+            ProviderConfig::OpenAICompat {
                 model,
                 base_url,
+                api_key,
+            } => Self::OpenAICompat(OpenAICompat {
+                model,
+                base_url,
+                api_key,
                 client: reqwest::Client::builder()
                     .no_proxy()
                     .build()

@@ -51,8 +51,25 @@ llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M --port 8080
 Then set `base_url` to `http://localhost:8080/v1`. This command serves a single model, so
 `model` can stay as it is.
 
-proofd sends no API key, so hosted APIs don't work. Avoid models that reason, like
-Gemma 4: they can take longer than the 30 seconds the Services menu allows.
+Avoid models that reason, like Gemma 4: they can take longer than the 30 seconds the
+Services menu allows.
+
+### An API key
+
+If the server needs a key, add it to the same settings:
+
+```toml
+api_key = "your-key"
+```
+
+The key is stored as plain text, so let only your account read the file:
+
+```sh
+chmod 600 ~/.config/proofd/config.toml
+```
+
+With a hosted API, your text leaves your Mac, and the provider may charge for it. Use an
+`https://` address, because `http://` sends the key and your text unencrypted.
 
 ### Claude Code
 
