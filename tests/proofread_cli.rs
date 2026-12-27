@@ -77,12 +77,11 @@ impl FakeHome {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .unwrap();
+        let written = child.stdin.take().unwrap().write_all(input.as_bytes());
+        // proofd reports a bad config without reading its input.
+        if let Err(e) = written {
+            assert_eq!(e.kind(), ErrorKind::BrokenPipe);
+        }
         child
     }
 }
@@ -566,7 +565,8 @@ fn opencode_sessions_in_the_sandbox_are_deleted_after_success_failure_and_timeou
             "cat >/dev/null\n  echo 'model not found' >&2\n  exit 1",
             "timeout_secs = 10",
         ),
-        ("sleep 5", "timeout_secs = 1"),
+        // Under load, a shorter timeout can end before opencode runs and has a session to delete.
+        ("sleep 5", "timeout_secs = 3"),
     ];
 
     for (on_run, config) in cases {
