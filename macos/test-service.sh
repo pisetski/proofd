@@ -51,15 +51,10 @@ STATUS=$?
 set -e
 NEW_LOG="$(tail -c +"$LOG_OFFSET" "$SERVICE_LOG")"
 
-if ! grep -q "Service invoked" <<<"$NEW_LOG"; then
+if [[ $STATUS -ne 0 ]]; then
     echo "AppKit messages from the service host:" >&2
     /usr/bin/log show --style compact --start "$START" \
         --predicate 'process == "proofd-service-host" AND sender == "AppKit" AND NOT category IN {"Appearance", "AutomaticTermination", "StateRestoration"}' >&2 || true
-    fail "service method was never called (request dropped before reaching ServiceHost.m)"
-fi
-pass "service method invoked"
-
-if [[ $STATUS -ne 0 ]]; then
     echo "service log:" >&2
     echo "$NEW_LOG" >&2
     fail "text was not proofread (exit $STATUS): '$OUTPUT'"

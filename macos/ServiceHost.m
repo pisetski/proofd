@@ -1,6 +1,5 @@
 #import <AppKit/AppKit.h>
 #import "ProofreadService.h"
-#import "ServiceLog.h"
 
 static NSString *portNameFromInfoPlist(void) {
     NSArray *services = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSServices"];
@@ -12,7 +11,6 @@ static NSString *portNameFromInfoPlist(void) {
 
 @implementation AppDelegate
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
-    serviceLog(@"App launching, registering service provider");
     NSRegisterServicesProvider([[ProofreadService alloc] init], portNameFromInfoPlist());
 }
 @end

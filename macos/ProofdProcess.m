@@ -3,12 +3,6 @@
 static const NSTimeInterval kTerminateGrace = 0.5;
 static const NSTimeInterval kRunLoopSlice = 0.05;
 
-static NSDictionary<NSString *, NSString *> *environmentLoggingAtInfo(void) {
-    NSMutableDictionary *environment = [[[NSProcessInfo processInfo] environment] mutableCopy];
-    if (!environment[@"RUST_LOG"]) environment[@"RUST_LOG"] = @"info";
-    return environment;
-}
-
 @implementation ProofdProcess {
     NSTask *_task;
     NSPipe *_inputPipe;
@@ -27,7 +21,6 @@ static NSDictionary<NSString *, NSString *> *environmentLoggingAtInfo(void) {
     _outputDrained = dispatch_group_create();
     _task = [[NSTask alloc] init];
     _task.executableURL = [NSURL fileURLWithPath:path];
-    _task.environment = environmentLoggingAtInfo();
     _task.standardInput = _inputPipe;
     _task.standardOutput = _outputPipe;
     _task.standardError = _errorPipe;

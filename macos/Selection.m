@@ -6,13 +6,10 @@ static const NSUInteger kMaxRichMarkerLength = 6;
 
 @implementation Selection
 
-- (instancetype)initWithText:(NSString *)text
-                  styledText:(NSAttributedString *)styledText
-              bulletsLeftOut:(NSUInteger)bullets {
+- (instancetype)initWithText:(NSString *)text styledText:(NSAttributedString *)styledText {
     if (!(self = [super init])) return nil;
     _text = text;
     _styledText = styledText;
-    _bulletsLeftOut = bullets;
     return self;
 }
 
@@ -86,30 +83,29 @@ static NSMutableAttributedString *withoutTrailingNewlineOnlyRichHas(NSAttributed
 
 + (instancetype)selectionWithPlainCopy:(NSString *)plain richCopy:(NSAttributedString *)rich {
     if (!plain && !rich) return nil;
-    if (!plain) return [[self alloc] initWithText:rich.string styledText:stylesWorthKeeping(rich, rich.string) bulletsLeftOut:0];
-    if (!rich) return [[self alloc] initWithText:plain styledText:nil bulletsLeftOut:0];
+    if (!plain) return [[self alloc] initWithText:rich.string styledText:stylesWorthKeeping(rich, rich.string)];
+    if (!rich) return [[self alloc] initWithText:plain styledText:nil];
 
     NSMutableAttributedString *styled = withoutTrailingNewlineOnlyRichHas(rich, plain);
     NSArray<NSString *> *plainLines = [plain componentsSeparatedByString:@"\n"];
     NSArray<NSString *> *richLines = [styled.string componentsSeparatedByString:@"\n"];
-    if (plainLines.count != richLines.count) return [[self alloc] initWithText:plain styledText:nil bulletsLeftOut:0];
+    if (plainLines.count != richLines.count) return [[self alloc] initWithText:plain styledText:nil];
 
     // Notes' paragraphs keep their own bullets, so a bullet it also wrote as text would show twice.
     NSMutableArray<NSString *> *textLines = [NSMutableArray array];
-    NSUInteger bullets = 0, richLineStart = 0;
+    NSUInteger richLineStart = 0;
     for (NSUInteger i = 0; i < plainLines.count; i++) {
         NSString *richLine = richLines[i];
         NSUInteger markerLength = listMarkerLengthOfBulletedLine(plainLines[i], richLine);
         if (markerLength > 0) {
             [styled deleteCharactersInRange:NSMakeRange(richLineStart, markerLength)];
-            bullets++;
         }
         NSString *line = markerLength > 0 ? [richLine substringFromIndex:markerLength] : plainLines[i];
         [textLines addObject:line];
         richLineStart += richLine.length - markerLength + 1;
     }
     NSString *text = [textLines componentsJoinedByString:@"\n"];
-    return [[self alloc] initWithText:text styledText:stylesWorthKeeping(styled, text) bulletsLeftOut:bullets];
+    return [[self alloc] initWithText:text styledText:stylesWorthKeeping(styled, text)];
 }
 
 @end

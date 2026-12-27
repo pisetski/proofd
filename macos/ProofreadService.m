@@ -63,7 +63,7 @@ static NSString *revisedByBundledProofd(NSString *text, ProofreadFailure **failu
         *failure = [ProofreadFailure failureWithPillReason:@"Timed out" serviceError:@"proofd took longer than the services timeout"];
         return nil;
     }
-    serviceLog(@"proofd exited %ld after %.0fms", proofd.exitStatus, millisecondsSince(started));
+    if (proofd.exitStatus != 0) serviceLog(@"proofd exited %ld after %.0fms", proofd.exitStatus, millisecondsSince(started));
 
     if (![proofd waitForOutputPipesToCloseBy:deadline]) {
         serviceLog(@"proofd exited but its output pipes stayed open");
@@ -93,11 +93,7 @@ static Selection *selectionOnPasteboard(NSPasteboard *pasteboard) {
     NSAttributedString *richCopy = rtf ? [[NSAttributedString alloc] initWithRTF:rtf documentAttributes:nil] : nil;
     Selection *selection = [Selection selectionWithPlainCopy:[pasteboard stringForType:NSPasteboardTypeString]
                                                     richCopy:richCopy];
-    if (selection.text.length == 0) return nil;
-    serviceLog(@"Got %@ text (%lu chars, %lu list bullets left out)", selection.styledText ? @"rich" : @"plain",
-               (unsigned long)selection.text.length, (unsigned long)selection.bulletsLeftOut);
-    if (richCopy && !selection.styledText) serviceLog(@"Rich copy differs from the selection; proofreading it as plain text");
-    return selection;
+    return selection.text.length > 0 ? selection : nil;
 }
 
 static NSData *rtfOfRevisionStyledLike(NSAttributedString *styledOriginal, NSString *revised) {
@@ -126,8 +122,6 @@ static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *
 @implementation ProofreadService
 
 - (void)proofreadService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
-    serviceLog(@"Service invoked");
-
     Selection *selection = selectionOnPasteboard(pasteboard);
     if (!selection) {
         serviceLog(@"No text on pasteboard");
@@ -137,7 +131,6 @@ static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *
 
     CursorBusyIndicator *busyIndicator = [[CursorBusyIndicator alloc] init];
     if (selection.containsAttachment) {
-        serviceLog(@"Selection contains an image or file; leaving it as is");
         [busyIndicator finishWithFailure:kAttachmentPillReason];
         keepSelection(pasteboard, error, @"Selection contains an image or file, which proofreading would remove");
         return;
@@ -149,9 +142,7 @@ static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *
         keepSelection(pasteboard, error, failure.serviceError);
         return;
     }
-    serviceLog(@"Got result (%lu chars)", (unsigned long)revised.length);
     if ([revised isEqualToString:selection.text]) {
-        serviceLog(@"Nothing to fix; leaving the selection as is");
         [busyIndicator finishWithNoChanges];
         keepSelection(pasteboard, error, @"Nothing to fix");
         return;
@@ -159,7 +150,6 @@ static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *
     [busyIndicator finishWithSuccess];
 
     writeRevision(pasteboard, revised, selection.styledText);
-    serviceLog(@"Wrote result back to pasteboard");
 }
 
 @end

@@ -100,9 +100,6 @@ int main(void) {
                         @"an asterisk the rich copy doesn't mark as a bullet is text");
         expectSelection(@"One\nTwo", boldExceptLastCharacter(@"One"), @"One\nTwo", NO, @"copies with different lines fall back to plain text");
 
-        Selection *list = [Selection selectionWithPlainCopy:@"* One\n* Two" richCopy:boldExceptLastCharacter(@"\t•\tOne\n\t•\tTwo")];
-        expect(list.bulletsLeftOut == 2, [NSString stringWithFormat:@"counted %lu bullets, expected 2", (unsigned long)list.bulletsLeftOut]);
-
         Selection *withImage = selectionOn(serviceCopyOfBoldTextWithAnInlineImage());
         expect(withImage != nil, @"the text view put its selection on the pasteboard");
         expect(withImage.containsAttachment, @"a selection with an inline image is flagged");

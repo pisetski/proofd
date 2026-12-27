@@ -10,7 +10,17 @@ static void expect(BOOL ok, NSString *what) {
     fprintf(stderr, "FAIL %s\n", what.UTF8String);
 }
 
+static NSMutableString *logged;
+
 void serviceLog(NSString *format, ...) {
+    va_list args;
+    va_start(args, format);
+    [logged appendFormat:@"%@\n", [[NSString alloc] initWithFormat:format arguments:args]];
+    va_end(args);
+}
+
+static void expectNothingLogged(NSString *outcome) {
+    expect(logged.length == 0, [NSString stringWithFormat:@"%@: logged %@", outcome, logged]);
 }
 
 static NSString *shownOutcome;
@@ -39,6 +49,7 @@ static void installProofdRunning(NSString *command) {
 
 static NSString *textLeftToPasteAfterProofreading(NSString *selection, NSString **error) {
     shownOutcome = nil;
+    logged = [NSMutableString string];
     NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
     [pasteboard declareTypes:@[NSPasteboardTypeString] owner:nil];
     [pasteboard setString:selection forType:NSPasteboardTypeString];
@@ -69,17 +80,24 @@ int main(int argc, const char *argv[]) {
     @autoreleasepool {
         expectServiceAnswersTheMenuItemOf(@(argv[1]));
 
-        installProofdRunning(@"sed s/helo/hello/");
+        unsetenv("RUST_LOG");
+        installProofdRunning(@"[ -z \"$RUST_LOG\" ] || echo \"logging at $RUST_LOG\" >&2; sed s/helo/hello/");
         NSString *error = nil;
         NSString *left = textLeftToPasteAfterProofreading(@"helo there", &error);
         expect([left isEqualToString:@"hello there"], [NSString stringWithFormat:@"a fix is pasted, got %@", left]);
         expect(error == nil, @"a fix is not an error");
         expect([shownOutcome isEqualToString:@"checkmark"], [NSString stringWithFormat:@"a fix shows a checkmark, got %@", shownOutcome]);
+        expectNothingLogged(@"a fix");
 
         expectSelectionKept(@"nothing to fix", @"no changes");
+        expectNothingLogged(@"no changes");
         expectSelectionKept([NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter], @"Contains an attachment");
+        expectNothingLogged(@"an attachment");
+
         installProofdRunning(@"cat >/dev/null; echo 'proofd: provider error: provider failed: boom' >&2; exit 86");
         expectSelectionKept(@"helo there", @"Provider error");
+        expect([logged containsString:@"exited 86"] && [logged containsString:@"provider failed: boom"],
+               [NSString stringWithFormat:@"a failure logs its status and reason, got %@", logged]);
 
         if (failures == 0) printf("ok\n");
         return failures == 0 ? 0 : 1;

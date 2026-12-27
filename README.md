@@ -66,7 +66,7 @@ server with an OpenAI-compatible API.
   by itself.
 - It has no telemetry, never touches your clipboard, and needs no Accessibility
   permission.
-- It saves nothing but a log of the text's length and any provider errors.
+- It keeps no history, only a log of errors.
 - The model gets no tools, so selected text can't make it run commands.
 
 ## Limitations
