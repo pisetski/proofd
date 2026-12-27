@@ -40,6 +40,16 @@ login:
 cargo test --test real_clis -- --ignored
 ```
 
+To see if your tests would notice a bug in the lines you changed, install
+[cargo-mutants](https://mutants.rs) and run:
+
+```sh
+git diff origin/main > /tmp/proofd.diff
+cargo mutants --in-diff /tmp/proofd.diff
+```
+
+CI does the same for each pull request.
+
 To try a change in real apps, run `make install`. It replaces your installed copy of
 proofd.
 
