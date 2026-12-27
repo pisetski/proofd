@@ -1,10 +1,13 @@
 # proofd
 
-Fix typos and grammar in place, in any macOS app with a Services menu.
+Fix typos and grammar in place in macOS apps, using a local model, Claude Code, or
+OpenCode.
+
+Select text and press a shortcut. It works in apps that support the macOS Services menu.
 
 ![Selected text corrected in place](docs/demo.gif)
 
-- **Fixes errors only.** Your tone, language, and Markdown stay as they are.
+- **Made to fix errors only.** Your tone, language, and Markdown should stay as they are.
 - **Checks every reply.** proofd never pastes one that changes a digit or drops a
   paragraph, and it rejects most refusals and rewrites.
 - **Runs locally by default.** Your text stays on your Mac unless you choose a cloud
@@ -53,7 +56,7 @@ echo "helo world" | proofd
 | ---------------------------------- | -------------------------- | ------------------ |
 | Qwen3 4B in LM Studio (default)    | Nowhere, stays on your Mac | 0.5 s              |
 | Claude Sonnet, through Claude Code | Anthropic                  | 1 s                |
-| Any opencode model                 | That model's provider      | 2 s plus the model |
+| Any OpenCode model                 | That model's provider      | 2 s plus the model |
 
 Measured on an M1 Pro. The first use takes longer while a local model loads.
 
