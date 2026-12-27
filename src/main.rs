@@ -46,7 +46,7 @@ impl Failure {
             },
             Self::Proofread(ProofreadError::EmptyOutput) => 87,
             Self::Proofread(ProofreadError::NotARevision) => 88,
-            Self::Proofread(ProofreadError::ChangedCodeOrUrl) => 89,
+            Self::Proofread(ProofreadError::ChangedCodeOrAddress) => 89,
             Self::Stopped(_) | Self::ForgetSessions(_) | Self::Io(_) => 1,
         }
     }

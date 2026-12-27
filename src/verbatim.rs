@@ -3,19 +3,23 @@ const ENDS_A_URL: [char; 9] = ['<', '>', '"', '`', '|', '{', '}', '\\', '^'];
 const PUNCTUATION_AFTER_A_URL: [char; 8] = ['.', ',', ';', ':', '!', '?', '\'', ']'];
 const LIST_AND_QUOTE_MARKERS: &str = "-*+.)> \t0123456789";
 
-pub fn keeps_code_and_urls(selection: &str, revision: &str) -> bool {
-    let mut copies = code_and_urls(revision);
-    code_and_urls(selection).iter().all(|original| {
+pub fn keeps_code_and_addresses(selection: &str, revision: &str) -> bool {
+    let mut copies = code_and_addresses(revision);
+    code_and_addresses(selection).iter().all(|original| {
         let copy = copies.iter().position(|copy| copy == original);
         copy.map(|at| copies.swap_remove(at)).is_some()
     })
 }
 
-fn code_and_urls(text: &str) -> Vec<String> {
+fn code_and_addresses(text: &str) -> Vec<String> {
     let mut found = fenced_blocks(text);
     found.extend(
         text.match_indices("http")
             .filter_map(|(at, _)| url_at(text, at)),
+    );
+    found.extend(
+        text.match_indices('@')
+            .filter_map(|(at, _)| email_address_around(text, at)),
     );
     let mut at = 0;
     while let Some(next) = text[at..].find('`') {
@@ -114,19 +118,42 @@ fn url_at(text: &str, start: usize) -> Option<String> {
     Some(url.strip_suffix("'s").unwrap_or(url).to_string())
 }
 
+fn email_address_around(text: &str, at_sign: usize) -> Option<String> {
+    let (before, after) = (&text[..at_sign], &text[at_sign + 1..]);
+    let is_in_a_name = |c: char| is_part_of_a_word(c) || "._%+-".contains(c);
+    let is_in_a_domain = |c: char| is_part_of_a_word(c) || ".-".contains(c);
+    let name = &before[before.trim_end_matches(is_in_a_name).len()..];
+    let name = name.rsplit("..").next()?.trim_start_matches('.');
+    let domain = &after[..after.len() - after.trim_start_matches(is_in_a_domain).len()];
+    let domain = without_next_sentence(domain).trim_end_matches(['.', '-']);
+    let (_, top_level_domain) = domain.rsplit_once('.')?;
+    let is_address = !name.is_empty() && top_level_domain.starts_with(char::is_alphabetic);
+    is_address.then(|| format!("{name}@{domain}"))
+}
+
+// Some people leave out the space after a period, as in "jon@a.com.Then".
+fn without_next_sentence(domain: &str) -> &str {
+    let mut periods = domain.match_indices('.').map(|(at, _)| at);
+    let end = periods.find(|&at| {
+        domain[..at].ends_with(char::is_lowercase)
+            && domain[at + 1..].starts_with(char::is_uppercase)
+    });
+    &domain[..end.unwrap_or(domain.len())]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn assert_kept(cases: &[(&str, &str)]) {
         for (selection, revision) in cases {
-            assert!(keeps_code_and_urls(selection, revision), "{revision}");
+            assert!(keeps_code_and_addresses(selection, revision), "{revision}");
         }
     }
 
     fn assert_changed(cases: &[(&str, &str)]) {
         for (selection, revision) in cases {
-            assert!(!keeps_code_and_urls(selection, revision), "{revision}");
+            assert!(!keeps_code_and_addresses(selection, revision), "{revision}");
         }
     }
 
@@ -190,6 +217,58 @@ mod tests {
                 "`Tis at https://a.com/x so y`all go",
                 "'Tis at the site so y'all go",
             ),
+        ]);
+    }
+
+    #[test]
+    fn a_changed_or_lost_email_address_is_noticed() {
+        assert_changed(&[
+            (
+                "Write to jon.smtih@example.com agian",
+                "Write to jon.smith@example.com again",
+            ),
+            ("Write to jon@exmaple.com", "Write to jon@example.com"),
+            ("Write to Jon@example.com", "Write to jon@example.com"),
+            ("Write to jon@example.com agian", "Write to Jon again"),
+            (
+                "Write to <jon+teh@example.com>",
+                "Write to <jon+the@example.com>",
+            ),
+            ("Write to mailto:jon@a.com", "Write to mailto:john@a.com"),
+            ("Write to jn+x@example.com", "Write to jon+x@example.com"),
+            ("Write to jürgn@example.com", "Write to jürgen@example.com"),
+        ]);
+    }
+
+    #[test]
+    fn fixes_around_an_email_address_keep_it() {
+        assert_kept(&[
+            ("Write to jon@a.com agian", "Write to jon@a.com again."),
+            (
+                "Write to jon@a.com,ann@a.com",
+                "Write to jon@a.com, ann@a.com",
+            ),
+            ("(jon@a.com)teh", "(jon@a.com) the"),
+            ("Write to jon@a.com.", "Write to jon@a.com!"),
+            (
+                "Write to jon@a.com.Then call",
+                "Write to jon@a.com. Then call",
+            ),
+            ("Mail me...jon@a.com", "Mail me... jon@a.com"),
+            ("Is it jon@a.com's fualt", "Is it jon@a.com's fault?"),
+        ]);
+    }
+
+    #[test]
+    fn an_at_sign_outside_an_email_address_can_change() {
+        assert_kept(&[
+            ("Meet @ noon tomorow", "Meet at noon tomorrow"),
+            ("Ask @dnaa abuot it", "Ask @dana about it"),
+            ("Lets meet@10.30 tomorow", "Let's meet at 10.30 tomorrow"),
+            ("3 boxes@2.50 each", "3 boxes at 2.50 each"),
+            ("Thanks @dana.i agree", "Thanks @dana. I agree"),
+            ("3 aples @ 2 euros", "3 apples at 2 euros"),
+            ("Meet me@teh cafe", "Meet me@the cafe"),
         ]);
     }
 

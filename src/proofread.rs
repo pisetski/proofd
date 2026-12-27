@@ -4,7 +4,7 @@ use crate::line_breaks::{with_line_breaks_of, with_plain_line_breaks};
 use crate::prompt::ProofreadPrompt;
 use crate::providers::{Provider, ProviderError};
 use crate::revision_check::looks_like_revision_of;
-use crate::verbatim::keeps_code_and_urls;
+use crate::verbatim::keeps_code_and_addresses;
 use std::time::Duration;
 use thiserror::Error;
 
@@ -21,8 +21,8 @@ pub enum ProofreadError {
     EmptyOutput,
     #[error("provider reply is not a revision of the selection")]
     NotARevision,
-    #[error("provider reply changes code or a URL in the selection")]
-    ChangedCodeOrUrl,
+    #[error("provider reply changes code, a URL, or an email address in the selection")]
+    ChangedCodeOrAddress,
     #[error(transparent)]
     Provider(#[from] ProviderError),
 }
@@ -55,8 +55,8 @@ pub async fn proofread_text<P: Provider>(
     if !looks_like_revision_of(&text, revision) {
         return Err(ProofreadError::NotARevision);
     }
-    if !keeps_code_and_urls(&text, revision) {
-        return Err(ProofreadError::ChangedCodeOrUrl);
+    if !keeps_code_and_addresses(&text, revision) {
+        return Err(ProofreadError::ChangedCodeOrAddress);
     }
     let revision = with_line_breaks_of(selection.trim(), revision);
     Ok(with_whitespace_edges_of(selection, &revision))
@@ -150,12 +150,13 @@ mod tests {
                 "It moved to https://a.com/teh",
                 "It moved to https://a.com/the",
             ),
+            ("Ask jon.smtih@a.com agian", "Ask jon.smith@a.com again"),
         ] {
             let err = proofread_text(selection, &test_config(), &EchoProvider(reply.into()))
                 .await
                 .unwrap_err();
             assert!(
-                matches!(err, ProofreadError::ChangedCodeOrUrl),
+                matches!(err, ProofreadError::ChangedCodeOrAddress),
                 "got: {err}"
             );
         }
