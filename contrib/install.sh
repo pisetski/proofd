@@ -70,7 +70,9 @@ has_terminal() {
 
 ask_for_provider() {
     local choice local_server="in LM Studio"
-    if [[ "$(uname -m)" == x86_64 ]]; then local_server="in a server you set up"; fi
+    if [[ "$(uname -m)" == x86_64 || "$(sw_vers -productVersion)" == 13.* ]]; then
+        local_server="in a server you set up"
+    fi
     cat >&2 <<MENU
 
 Which model should proofd use?

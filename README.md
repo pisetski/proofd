@@ -15,7 +15,7 @@ place. It uses a local model, Claude Code, Codex, or OpenCode.
 
 ## Install
 
-You need macOS 14 or later.
+You need macOS 13 or later.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/pisetski/proofd/main/contrib/install.sh | bash

@@ -160,6 +160,12 @@ static BOOL shouldAnimateMotion(void) {
     return ![[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
 }
 
+// Looked up by name so the host still builds with SDKs older than macOS 14.
+static void bounceIfAvailable(NSImageView *symbol) {
+    id bounce = [NSClassFromString(@"NSSymbolBounceEffect") performSelector:@selector(effect)];
+    if (bounce) [symbol performSelector:@selector(addSymbolEffect:) withObject:bounce];
+}
+
 @implementation CursorBusyIndicator {
     NSPanel *_panel;
     NSView *_glass;
@@ -241,7 +247,7 @@ static __weak CursorBusyIndicator *visibleIndicator;
     }
     [self redisplayAndRecomputeShadow];
     [self crossfadeSpinnerInto:incoming];
-    if (shouldAnimateMotion()) [symbol addSymbolEffect:[NSSymbolBounceEffect effect]];
+    if (shouldAnimateMotion()) bounceIfAvailable(symbol);
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(hold * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self fadeOutAndClose];

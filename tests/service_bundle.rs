@@ -70,6 +70,28 @@ fn the_app_is_signed_and_starts_a_host_that_is_in_it() {
 }
 
 #[test]
+fn the_host_starts_on_macos_13_which_has_no_symbols_framework() {
+    let out = Command::new("otool")
+        .arg("-l")
+        .arg(APP.join("Contents/MacOS/proofd-service-host"))
+        .output()
+        .unwrap();
+    assert_succeeded(&out);
+    let load_commands = String::from_utf8_lossy(&out.stdout);
+
+    assert!(
+        load_commands
+            .lines()
+            .any(|line| line.trim() == "minos 13.0"),
+        "{load_commands}"
+    );
+    assert!(
+        !load_commands.contains("/Symbols.framework/"),
+        "{load_commands}"
+    );
+}
+
+#[test]
 fn the_app_contains_a_working_proofd_of_its_own_version() {
     let out = Command::new(APP.join("Contents/MacOS/proofd"))
         .arg("--version")

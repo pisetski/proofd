@@ -11,8 +11,8 @@
 
 ## Set up a local model
 
-On an Intel Mac, use [another local server](#another-local-model), because LM Studio
-needs Apple silicon.
+On an Intel Mac or macOS 13, use [another local server](#another-local-model), because LM
+Studio needs Apple silicon and macOS 14.
 
 Install [LM Studio](https://lmstudio.ai) and open it once. Then download Qwen3 4B
 (2.3 GB) and start the server:

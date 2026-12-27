@@ -27,10 +27,9 @@ clang "$SCRIPT_DIR"/*.m \
     -o "$BIN_DIR/proofd-service-host" \
     -framework AppKit \
     -framework Foundation \
-    -framework Symbols \
     -fobjc-arc \
     -Wall \
-    -mmacosx-version-min=14.0
+    -mmacosx-version-min=13.0
 cp "$PROOFD_BIN" "$BIN_DIR/proofd"
 cp "$SCRIPT_DIR/Info.plist" "$APP/Contents/Info.plist"
 

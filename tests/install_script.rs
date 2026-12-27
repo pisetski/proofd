@@ -46,6 +46,7 @@ impl Installer {
             home: tempfile::tempdir().unwrap(),
         };
         installer.add_command("uname", "echo arm64");
+        installer.add_command("sw_vers", "echo 14.0");
         installer.add_command("curl", "exit 7");
         installer
     }
@@ -274,14 +275,16 @@ fn ctrl_d_at_the_menu_saves_nothing_and_says_so() {
 }
 
 #[test]
-fn an_intel_mac_is_not_sent_to_lm_studio() {
-    let installer = Installer::new();
-    installer.add_command("uname", "echo x86_64");
+fn a_mac_that_cannot_run_lm_studio_is_not_sent_to_it() {
+    for (command, script) in [("uname", "echo x86_64"), ("sw_vers", "echo 13.7.8")] {
+        let installer = Installer::new();
+        installer.add_command(command, script);
 
-    let output = installer.set_up_model_answering(&[""]);
+        let output = installer.set_up_model_answering(&[""]);
 
-    assert!(!output.contains("Local, in LM Studio"), "{output}");
-    assert!(output.contains("1. Local"), "{output}");
+        assert!(!output.contains("Local, in LM Studio"), "{output}");
+        assert!(output.contains("1. Local"), "{output}");
+    }
 }
 
 #[test]
