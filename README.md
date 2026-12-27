@@ -1,9 +1,7 @@
 # proofd
 
-Fix typos and grammar in place in macOS apps, using a local model, Claude Code, or
-OpenCode.
-
-Select text and press a shortcut. It works in apps that support the macOS Services menu.
+Select text in a macOS app, press a shortcut, and proofd fixes the typos and grammar in
+place. It uses a local model, Claude Code, or OpenCode.
 
 ![Selected text corrected in place](docs/demo.gif)
 
@@ -74,6 +72,7 @@ server with an OpenAI-compatible API.
 
 ## Limitations
 
+- proofd works only in apps that support the macOS Services menu.
 - Chrome, Edge, Slack, Teams, and other Chromium-based apps share only plain text, and
   so does Firefox. Links and mixed styles are lost there.
 - Long selections can time out with a local model. On an M1 Pro, Qwen3 4B needs about
