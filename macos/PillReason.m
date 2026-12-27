@@ -14,6 +14,7 @@ NSString *pillReasonForExitStatus(long status) {
         case 86: return @"Provider error";
         case 87: return @"Empty response";
         case 88: return @"Unexpected reply";
+        case 89: return @"Reply altered code";
         default: return kGenericFailureReason;
     }
 }

@@ -21,6 +21,8 @@ pub enum ProofreadError {
     EmptyOutput,
     #[error("provider reply is not a revision of the selection")]
     NotARevision,
+    #[error("provider reply changes code or a URL in the selection")]
+    ChangedCodeOrUrl,
     #[error(transparent)]
     Provider(#[from] ProviderError),
 }
@@ -50,8 +52,11 @@ pub async fn proofread_text<P: Provider>(
     if revision.is_empty() {
         return Err(ProofreadError::EmptyOutput);
     }
-    if !looks_like_revision_of(&text, revision) || !keeps_code_and_urls(&text, revision) {
+    if !looks_like_revision_of(&text, revision) {
         return Err(ProofreadError::NotARevision);
+    }
+    if !keeps_code_and_urls(&text, revision) {
+        return Err(ProofreadError::ChangedCodeOrUrl);
     }
     let revision = with_line_breaks_of(selection.trim(), revision);
     Ok(with_whitespace_edges_of(selection, &revision))
@@ -149,7 +154,10 @@ mod tests {
             let err = proofread_text(selection, &test_config(), &EchoProvider(reply.into()))
                 .await
                 .unwrap_err();
-            assert!(matches!(err, ProofreadError::NotARevision), "got: {err}");
+            assert!(
+                matches!(err, ProofreadError::ChangedCodeOrUrl),
+                "got: {err}"
+            );
         }
     }
 

@@ -1449,6 +1449,16 @@ fn every_proofd_error_gets_its_own_failure_pill() {
             "some text",
             "Unexpected reply",
         ),
+        (
+            FakeHome::with_claude_stub("cat >/dev/null\necho 'Hello, `let variable = 1`'"),
+            "Helo, `let varible = 1`",
+            "Reply altered code",
+        ),
+        (
+            FakeHome::with_claude_stub("cat >/dev/null\necho 'Hello, see https://a.com/the'"),
+            "Helo, see https://a.com/teh",
+            "Reply altered code",
+        ),
     ];
 
     for (home, input, expected) in cases {

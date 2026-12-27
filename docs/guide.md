@@ -135,7 +135,8 @@ When something fails, the badge shows a short reason. The details are in
 | Can't start provider | Set `provider_bin` in the config to the full path of the CLI. |
 | Provider error       | Check the log for the cause, such as an expired login.        |
 | Timed out            | Select less text, or use a faster model.                      |
-| Unexpected reply     | Try again. The model changed too much, or code or a link.     |
+| Unexpected reply     | Try again. The model's reply wasn't a revision of your text.  |
+| Reply altered code   | Select the text around the code or link the model changed.    |
 
 **macOS blocks the app.** It isn't notarized, so macOS blocks a copy downloaded in
 a browser. Use the installer instead.
