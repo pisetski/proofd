@@ -76,13 +76,15 @@ ask_for_provider() {
 Which model should proofd use?
   1. Local, $local_server (default)
   2. Claude Code
-  3. OpenCode
+  3. Codex
+  4. OpenCode
 MENU
     while read -rp "Choice: " choice; do
         case "$choice" in
             "" | 1) echo openai-compat && return ;;
             2) echo claude && return ;;
-            3) echo opencode && return ;;
+            3) echo codex && return ;;
+            4) echo opencode && return ;;
         esac
     done
     echo >&2
@@ -106,6 +108,10 @@ CONFIG
 provider = "opencode"
 model = "opencode/glm-5.3-flash#low"
 CONFIG
+        codex) cat <<'CONFIG' ;;
+provider = "codex"
+model = "gpt-6-luna"
+CONFIG
     esac
 }
 
@@ -114,6 +120,7 @@ recommended_model_for() {
         openai-compat) echo "Qwen3 4B, the recommended local model" ;;
         claude) echo "Claude Sonnet, the recommended Claude model" ;;
         opencode) echo "GLM-5.3 Flash, the recommended OpenCode model" ;;
+        codex) echo "GPT-6-Luna, the recommended Codex model" ;;
     esac
 }
 

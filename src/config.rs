@@ -16,6 +16,7 @@ const DEFAULT_LOCAL_SERVER: &str = "http://localhost:1234/v1";
 const DEFAULT_LOCAL_MODEL: &str = "qwen/qwen3-4b-2507";
 const DEFAULT_CLAUDE_MODEL: &str = "sonnet";
 const DEFAULT_OPENCODE_MODEL: &str = "opencode/glm-5.3-flash#low";
+const DEFAULT_CODEX_MODEL: &str = "gpt-6-luna";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -28,6 +29,7 @@ pub struct Config {
 pub enum ProviderConfig {
     Claude { model: String, bin: Option<String> },
     Opencode { model: String, bin: Option<String> },
+    Codex { model: String, bin: Option<String> },
     OpenAICompat { model: String, base_url: String },
 }
 
@@ -36,6 +38,7 @@ impl std::fmt::Display for ProviderConfig {
         let (name, model) = match self {
             Self::Claude { model, .. } => ("claude", model),
             Self::Opencode { model, .. } => ("opencode", model),
+            Self::Codex { model, .. } => ("codex", model),
             Self::OpenAICompat { model, .. } => ("openai-compat", model),
         };
         write!(f, "{name} model={model}")
@@ -61,6 +64,8 @@ enum ProviderKind {
     Claude,
     #[serde(rename = "opencode")]
     Opencode,
+    #[serde(rename = "codex")]
+    Codex,
     #[default]
     #[serde(rename = "openai-compat")]
     OpenAICompat,
@@ -122,6 +127,10 @@ impl TryFrom<ConfigFile> for ProviderConfig {
             }),
             ProviderKind::Opencode => Ok(Self::Opencode {
                 model: model.unwrap_or_else(|| DEFAULT_OPENCODE_MODEL.to_string()),
+                bin: cli_path(bin, base_url)?,
+            }),
+            ProviderKind::Codex => Ok(Self::Codex {
+                model: model.unwrap_or_else(|| DEFAULT_CODEX_MODEL.to_string()),
                 bin: cli_path(bin, base_url)?,
             }),
             ProviderKind::OpenAICompat => {
@@ -226,6 +235,13 @@ mod tests {
         }
     }
 
+    fn codex(model: &str, bin: Option<&str>) -> ProviderConfig {
+        ProviderConfig::Codex {
+            model: model.to_string(),
+            bin: bin.map(String::from),
+        }
+    }
+
     fn openai_compat(model: &str, base_url: &str) -> ProviderConfig {
         ProviderConfig::OpenAICompat {
             model: model.to_string(),
@@ -312,6 +328,10 @@ max_input_chars = 2000
                 "`base_url` needs provider = \"openai-compat\"",
             ),
             (
+                "provider = \"codex\"\nbase_url = \"http://localhost:1234/v1\"",
+                "`base_url` needs provider = \"openai-compat\"",
+            ),
+            (
                 "provider = \"openai-compat\"\nmodel = \"m\"\nbase_url = \"http://localhost/v1\"\nprovider_bin = \"claude\"",
                 "`provider_bin` does not apply to provider = \"openai-compat\"",
             ),
@@ -348,6 +368,7 @@ max_input_chars = 2000
                 "provider = \"opencode\"\nmodel = \" \"",
                 opencode("opencode/glm-5.3-flash#low", None),
             ),
+            ("provider = \"codex\"", codex("gpt-6-luna", None)),
         ] {
             assert_eq!(parse_toml(toml, "p").expect(toml).provider, provider);
         }

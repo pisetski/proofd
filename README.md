@@ -1,7 +1,7 @@
 # proofd
 
 Select text in a macOS app, press a shortcut, and proofd fixes the typos and grammar in
-place. It uses a local model, Claude Code, or OpenCode.
+place. It uses a local model, Claude Code, Codex, or OpenCode.
 
 ![Selected text corrected in place](docs/demo.gif)
 
@@ -55,6 +55,7 @@ echo "helo world" | proofd
 | Qwen3 4B in LM Studio (default)    | Nowhere, stays on your Mac | 0.5 s              |
 | Claude Sonnet, through Claude Code | Anthropic                  | 1 s                |
 | Any OpenCode model                 | That model's provider      | 2 s plus the model |
+| GPT-6-Luna, through Codex          | OpenAI                     | 3 s                |
 
 Measured on an M1 Pro. The first use takes longer while a local model loads.
 

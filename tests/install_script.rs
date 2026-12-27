@@ -125,6 +125,12 @@ fn a_choice_saves_the_default_model_of_that_provider_and_says_it_is_a_recommenda
         ),
         (
             &["3"],
+            "codex",
+            "gpt-6-luna",
+            "Using GPT-6-Luna, the recommended Codex model. To change it, edit ~/.config/proofd/config.toml.",
+        ),
+        (
+            &["4"],
             "opencode",
             "opencode/glm-5.3-flash#low",
             "Using GLM-5.3 Flash, the recommended OpenCode model. To change it, edit ~/.config/proofd/config.toml.",
@@ -295,7 +301,12 @@ fn a_local_model_that_is_not_served_yet_gets_a_link_to_the_guide() {
 #[test]
 fn a_model_that_needs_no_local_setup_gets_no_link() {
     let served = r#"case "$*" in *http://localhost:1234/v1/models*) echo '{"data":[{"id":"qwen/qwen3-4b-2507"}]}' ;; esac"#;
-    for (answer, curl) in [("1", served), ("2", "exit 7"), ("3", "exit 7")] {
+    for (answer, curl) in [
+        ("1", served),
+        ("2", "exit 7"),
+        ("3", "exit 7"),
+        ("4", "exit 7"),
+    ] {
         let installer = Installer::new();
         installer.add_command("curl", curl);
 

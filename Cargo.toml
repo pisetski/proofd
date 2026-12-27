@@ -28,10 +28,10 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 dirs = "7.0.0"
 thiserror = "2.0.21"
 serde_json = "1.0.151"
+tempfile = "3.27.0"
 
 [dev-dependencies]
 tokio = { version = "1.53.1", features = ["test-util"] }
-tempfile = "3.27.0"
 plist = "1.10.1"
 
 [profile.release]

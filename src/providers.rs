@@ -1,6 +1,7 @@
 mod claude;
 mod cli_process;
 mod cli_resolver;
+mod codex;
 mod openai_compat;
 mod opencode;
 mod opencode_sessions;
@@ -8,6 +9,7 @@ mod opencode_version;
 
 use crate::config::ProviderConfig;
 use claude::ClaudeCli;
+use codex::CodexCli;
 use openai_compat::OpenAICompat;
 use opencode::OpencodeCli;
 use std::time::Duration;
@@ -39,6 +41,7 @@ pub trait Provider: Send + Sync {
 pub enum AnyProvider {
     Claude(ClaudeCli),
     Opencode(OpencodeCli),
+    Codex(CodexCli),
     OpenAICompat(OpenAICompat),
 }
 
@@ -47,6 +50,7 @@ impl AnyProvider {
         match config {
             ProviderConfig::Claude { model, bin } => Self::Claude(ClaudeCli { model, bin }),
             ProviderConfig::Opencode { model, bin } => Self::Opencode(OpencodeCli { model, bin }),
+            ProviderConfig::Codex { model, bin } => Self::Codex(CodexCli { model, bin }),
             ProviderConfig::OpenAICompat { model, base_url } => Self::OpenAICompat(OpenAICompat {
                 model,
                 base_url,
@@ -64,6 +68,7 @@ impl Provider for AnyProvider {
         match self {
             Self::Claude(claude) => claude.complete(system, user).await,
             Self::Opencode(opencode) => opencode.complete(system, user).await,
+            Self::Codex(codex) => codex.complete(system, user).await,
             Self::OpenAICompat(server) => server.complete(system, user).await,
         }
     }
