@@ -10,14 +10,14 @@ The new training program should [loose|lose] its unnecessary sections.
 Could you [advice|advise] me on which supplier to choose?
 We need to finish the budget before lunch, [than|then|and then] review the forecast.
 Honesty is an important [principal|principle] in our business.
-Your feedback was a wonderful [complement|compliment] to the presentation.
+At noon, the staff gathered for a short [brake|break] before returning to work.
 I bought some envelopes and [stationary|stationery] for the office.
 Please let me know [weather|whether] you can attend tomorrow.
 The courier arrived an hour [passed|past|after] the scheduled delivery time.
 The database stores each item as a [discreet|discrete] record.
 The installation team arrived at the construction [cite|site] early.
 She [don't|doesn't] have access to the shared folder.
-The final versions [was|were] uploaded yesterday.
+The final [versions was|versions were|version was] uploaded yesterday.
 Our department [have|has] three new employees.
 Each of the reports [were|was] checked by the manager.
 He [go|goes] to the warehouse every Wednesday.
@@ -29,7 +29,7 @@ The findings [suggests|suggest] that further testing is necessary.
 We need to [discuss about|discuss] the revised contract tomorrow.
 She has been married [with|to] a software engineer for years.
 The final delivery date depends [of|on] the supplier's availability.
-Could you explain [me the procedure|the procedure to me|the procedure] before we begin?
+Could you explain [me the procedure|the procedure to me|the procedure|to me the procedure] before we begin?
 Our next planning session is scheduled [in|on|for] Monday.
 Please send me the signed document [until|by] Friday.
 I [am working|have been working|have worked] here since 2020.
@@ -42,12 +42,12 @@ Please review the draft before lunch[|,] Morgan.
 The [managers|manager's|managers'] office closes promptly at five every afternoon.
 When the delivery arrives[|,] please notify the front desk.
 Could you forward the updated schedule to everyone[.|?]
-The note said, "Return all keys by Friday[".|."]
+The files are [ready, however|ready; however|ready. However|ready—however], the printer remains offline.
 We need a well[ trained|-trained] assistant for the reception desk.
-The application [requires:|requires|requires the following:] a signature, a date, and an address.
+The delivery truck stopped[,, blocking|, blocking| and blocked] the only entrance.
 The maintenance report[ (including photographs and repair estimates | (including photographs and repair estimates) | including photographs and repair estimates |, including photographs and repair estimates, |—including photographs and repair estimates—]is ready.
 The updated schedule[,|] will be posted on the office noticeboard.
-The package arrived safely before the warehouse closed[|.|!]
+The manager reviewed three [report's|reports] before lunch.
 Only after reviewing the figures did Marcus approve the budget.
 Had we known about the delay, we would have booked earlier.
 The equipment, along with its accessories, is stored downstairs.

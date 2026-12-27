@@ -171,6 +171,7 @@ ${differences(correct)}
 - ChatGPT wrote the [${results.length} English sentences](sentences.txt). Seven were corrected before the first run.
 - An error counts as fixed if any suggestion for it gives an accepted sentence.
   The table shows one accepted sentence for each; [the list](sentences.txt) has them all.
+- After a run, two missing accepted answers were added and four debatable sentences were replaced.
 - Harper and LanguageTool ran with default settings, LanguageTool through its free public API.
   Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
 

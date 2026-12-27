@@ -2,9 +2,9 @@
 
 |  | Errors fixed | Correct sentences left alone |
 | --- | --- | --- |
-| proofd, Claude Sonnet | 46 of 50 | 25 of 25 |
-| proofd, Qwen3 4B (local) | 44 of 50 | 23 of 25 |
-| LanguageTool | 29 of 50 | 25 of 25 |
+| proofd, Claude Sonnet | 50 of 50 | 25 of 25 |
+| proofd, Qwen3 4B (local) | 46 of 50 | 23 of 25 |
+| LanguageTool | 33 of 50 | 25 of 25 |
 | Harper 3.2.0 | 17 of 50 | 20 of 25 |
 
 ## Errors
@@ -16,19 +16,19 @@ All four fixed 17 of the 50. They differed on the rest:
 | The new training program should loose its unnecessary sections.<br>→ The new training program should **lose** its unnecessary sections. | ✓ | ✓ | ✓ | missed |
 | We need to finish the budget before lunch, than review the forecast.<br>→ We need to finish the budget before lunch, **then** review the forecast. | ✓ | ✓ | ✓ | missed |
 | Honesty is an important principal in our business.<br>→ Honesty is an important **principle** in our business. | ✓ | ✓ | ✓ | missed |
-| Your feedback was a wonderful complement to the presentation.<br>→ Your feedback was a wonderful **compliment** to the presentation. | missed | missed | missed | missed |
+| At noon, the staff gathered for a short brake before returning to work.<br>→ At noon, the staff gathered for a short **break** before returning to work. | ✓ | ✓ | ✓ | missed |
 | I bought some envelopes and stationary for the office.<br>→ I bought some envelopes and **stationery** for the office. | ✓ | missed | missed | missed |
 | Please let me know weather you can attend tomorrow.<br>→ Please let me know **whether** you can attend tomorrow. | ✓ | ✓ | ✓ | missed |
 | The courier arrived an hour passed the scheduled delivery time.<br>→ The courier arrived an hour **past** the scheduled delivery time. | ✓ | ✓ | missed | missed |
 | The database stores each item as a discreet record.<br>→ The database stores each item as a **discrete** record. | ✓ | ✓ | missed | missed |
 | The installation team arrived at the construction cite early.<br>→ The installation team arrived at the construction **site** early. | ✓ | ✓ | missed | missed |
-| The final versions was uploaded yesterday.<br>→ The final versions **were** uploaded yesterday. | The final version was uploaded yesterday. | The final version was uploaded yesterday. | missed | missed |
+| The final versions was uploaded yesterday.<br>→ The final versions **were** uploaded yesterday. | ✓ | ✓ | missed | missed |
 | Our department have three new employees.<br>→ Our department **has** three new employees. | ✓ | ✓ | missed | missed |
 | Each of the reports were checked by the manager.<br>→ Each of the reports **was** checked by the manager. | ✓ | ✓ | missed | missed |
 | The meeting have already started.<br>→ The meeting **has** already started. | ✓ | ✓ | missed | missed |
 | The findings suggests that further testing is necessary.<br>→ The findings **suggest** that further testing is necessary. | ✓ | ✓ | ✓ | missed |
 | She has been married with a software engineer for years.<br>→ She has been married **to** a software engineer for years. | ✓ | ✓ | ✓ | missed |
-| Could you explain me the procedure before we begin?<br>→ Could you explain **the procedure to me** before we begin? | Could you explain to me the procedure before we begin? | missed | Could you explain to me the procedure before we begin? | missed |
+| Could you explain me the procedure before we begin?<br>→ Could you explain **the procedure to me** before we begin? | ✓ | missed | ✓ | missed |
 | Our next planning session is scheduled in Monday.<br>→ Our next planning session is scheduled **on** Monday. | ✓ | ✓ | ✓ | missed |
 | Please send me the signed document until Friday.<br>→ Please send me the signed document **by** Friday. | ✓ | ✓ | missed | missed |
 | I am working here since 2020.<br>→ I **have been** working here since 2020. | ✓ | ✓ | missed | missed |
@@ -40,12 +40,12 @@ All four fixed 17 of the 50. They differed on the rest:
 | The managers office closes promptly at five every afternoon.<br>→ The **manager's** office closes promptly at five every afternoon. | ✓ | ✓ | ✓ | missed |
 | When the delivery arrives please notify the front desk.<br>→ When the delivery **arrives,** please notify the front desk. | ✓ | ✓ | missed | missed |
 | Could you forward the updated schedule to everyone.<br>→ Could you forward the updated schedule to **everyone?** | ✓ | ✓ | ✓ | missed |
-| The note said, "Return all keys by Friday".<br>→ The note said, "Return all keys by **Friday."** | ✓ | ✓ | missed | missed |
+| The files are ready, however, the printer remains offline.<br>→ The files are **ready;** however, the printer remains offline. | ✓ | missed | missed | missed |
 | We need a well trained assistant for the reception desk.<br>→ We need a **well-trained** assistant for the reception desk. | ✓ | ✓ | ✓ | missed |
-| The application requires: a signature, a date, and an address.<br>→ The application **requires** a signature, a date, and an address. | missed | missed | missed | missed |
+| The delivery truck stopped,, blocking the only entrance.<br>→ The delivery truck **stopped,** blocking the only entrance. | ✓ | ✓ | ✓ | missed |
 | The maintenance report (including photographs and repair estimates is ready.<br>→ The maintenance report (including photographs and repair **estimates)** is ready. | ✓ | ✓ | flagged, no suggestion | missed |
 | The updated schedule, will be posted on the office noticeboard.<br>→ The updated **schedule** will be posted on the office noticeboard. | ✓ | ✓ | missed | missed |
-| The package arrived safely before the warehouse closed<br>→ The package arrived safely before the warehouse **closed.** | ✓ | ✓ | missed | missed |
+| The manager reviewed three report's before lunch.<br>→ The manager reviewed three **reports** before lunch. | ✓ | ✓ | ✓ | missed |
 
 ## Correct sentences
 
@@ -67,6 +67,7 @@ All four left 19 of the 25 alone. They differed on the rest:
 - ChatGPT wrote the [75 English sentences](sentences.txt). Seven were corrected before the first run.
 - An error counts as fixed if any suggestion for it gives an accepted sentence.
   The table shows one accepted sentence for each; [the list](sentences.txt) has them all.
+- After a run, two missing accepted answers were added and four debatable sentences were replaced.
 - Harper and LanguageTool ran with default settings, LanguageTool through its free public API.
   Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
 
