@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --locked
+        timeout-minutes: 15
       - run: bash macos/build.sh dist
       - run: tar -czf "proofd-$(uname -m).tar.gz" -C dist proofd.app
       - uses: actions/upload-artifact@v4
