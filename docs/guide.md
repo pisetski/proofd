@@ -48,8 +48,7 @@ brew install llama.cpp
 llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M --port 8080
 ```
 
-Then set `base_url` to `http://localhost:8080/v1`. This command serves a single model, so
-`model` can stay as it is.
+Then set `base_url` to `http://localhost:8080/v1`.
 
 Avoid models that reason, like Gemma 4: they can take longer than the 30 seconds the
 Services menu allows.
@@ -68,8 +67,8 @@ The key is stored as plain text, so let only your account read the file:
 chmod 600 ~/.config/proofd/config.toml
 ```
 
-With a hosted API, your text leaves your Mac, and the provider may charge for it. Use an
-`https://` address, because `http://` sends the key and your text unencrypted.
+For a hosted API, use an `https://` address, because `http://` sends the key and your text
+unencrypted.
 
 ### Claude Code
 
