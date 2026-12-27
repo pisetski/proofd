@@ -1,19 +1,19 @@
-# proofd compared with LanguageTool and Harper
+# Single sentences
+
+The main benchmark uses [longer texts with several errors](texts-results.md).
 
 |  | Errors fixed | Correct sentences left alone |
 | --- | --- | --- |
-| proofd, Claude Sonnet | 50 of 50 | 25 of 25 |
+| proofd, Claude Sonnet 5.6 | 50 of 50 | 25 of 25 |
 | proofd, Qwen3 4B (local) | 46 of 50 | 23 of 25 |
 | LanguageTool | 33 of 50 | 25 of 25 |
 | Harper 3.2.0 | 17 of 50 | 20 of 25 |
-
-A second benchmark uses [longer texts with several errors](texts-results.md).
 
 ## Errors
 
 All four fixed 17 of the 50. They differed on the rest:
 
-| Sentence | proofd, Claude Sonnet | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
+| Sentence | proofd, Claude Sonnet 5.6 | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
 | --- | --- | --- | --- | --- |
 | The new training program should loose its unnecessary sections.<br>→ The new training program should **lose** its unnecessary sections. | ✓ | ✓ | ✓ | missed |
 | We need to finish the budget before lunch, than review the forecast.<br>→ We need to finish the budget before lunch, **then** review the forecast. | ✓ | ✓ | ✓ | missed |
@@ -53,7 +53,7 @@ All four fixed 17 of the 50. They differed on the rest:
 
 All four left 19 of the 25 alone. They differed on the rest:
 
-| Sentence | proofd, Claude Sonnet | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
+| Sentence | proofd, Claude Sonnet 5.6 | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
 | --- | --- | --- | --- | --- |
 | Please send the API documentation to Dr. Adebayo before noon. | ✓ | ✓ | ✓ | Please send the API documentation to Dr. Adela's before noon. |
 | Nginx handles the reverse proxy configuration on this server. | ✓ | ✓ | ✓ | Nine handles the reverse proxy configuration on this server. |
@@ -70,6 +70,11 @@ All four left 19 of the 25 alone. They differed on the rest:
 - An error counts as fixed if any suggestion for it gives an accepted sentence.
   The table shows one accepted sentence for each; [the list](sentences.txt) has them all.
 - After a run, two missing accepted answers were added and four debatable sentences were replaced.
+  Every tool had missed two of those four, and only proofd had fixed the other two.
+  Errors fixed went from 46 to 50 for Claude Sonnet, 44 to 46 for Qwen3 4B, and 29 to 33 for LanguageTool.
+  Harper stayed at 17.
+- The set is small, English only, and written by an LLM, which may favor tools that use one.
+- Qwen3 4B was the 4-bit MLX build of `qwen/qwen3-4b-2507`.
 - Harper and LanguageTool ran with default settings, LanguageTool through its free public API.
   Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
 

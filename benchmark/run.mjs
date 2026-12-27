@@ -20,7 +20,7 @@ const inputs = cases.map(({ input }) => input);
 
 const names = Object.keys(checkers);
 const corrections = await Promise.all(
-  Object.values(checkers).map(async (check) => 
+  Object.values(checkers).map(async (check) =>
     (await check(inputs)).map((findings, i) =>
       findings.flatMap(({ corrections }) => (corrections.length ? corrections : [inputs[i]])),
     )),
@@ -65,14 +65,14 @@ const differences = (group) =>
 
 writeFileSync(
   join(HERE, "results.md"),
-  `# proofd compared with LanguageTool and Harper
+  `# Single sentences
+
+The main benchmark uses [longer texts with several errors](texts-results.md).
 
 ${table(
   ["", "Errors fixed", "Correct sentences left alone"],
   names.map((name, checker) => [name, score(withError, checker), score(correct, checker)]),
 )}
-
-A second benchmark uses [longer texts with several errors](texts-results.md).
 
 ## Errors
 
@@ -93,6 +93,11 @@ ${differences(correct)}
 - An error counts as fixed if any suggestion for it gives an accepted sentence.
   The table shows one accepted sentence for each; [the list](sentences.txt) has them all.
 - After a run, two missing accepted answers were added and four debatable sentences were replaced.
+  Every tool had missed two of those four, and only proofd had fixed the other two.
+  Errors fixed went from 46 to 50 for Claude Sonnet, 44 to 46 for Qwen3 4B, and 29 to 33 for LanguageTool.
+  Harper stayed at 17.
+- The set is small, English only, and written by an LLM, which may favor tools that use one.
+- Qwen3 4B was the 4-bit MLX build of \`qwen/qwen3-4b-2507\`.
 - Harper and LanguageTool ran with default settings, LanguageTool through its free public API.
   Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
 

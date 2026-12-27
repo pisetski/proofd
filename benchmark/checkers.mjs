@@ -58,9 +58,9 @@ function proofd(config) {
     writeFileSync(join(configHome, "proofd/config.toml"), config);
     const env = { ...process.env, XDG_CONFIG_HOME: configHome };
     const correctionsOf = (input) =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         const child = execFile(PROOFD, { env }, (error, stdout, stderr) => {
-          if (error) resolve([{ corrections: [`error: ${oneSpaced(stderr)}`] }]);
+          if (error) reject(new Error(`proofd: ${oneSpaced(stderr)}`));
           else resolve(stdout.trim() === input ? [] : [{ corrections: [stdout.trim()] }]);
         });
         child.stdin.end(input);
@@ -73,8 +73,11 @@ function proofd(config) {
         all[index] = await correctionsOf(inputs[index]);
       }
     };
-    await Promise.all(Array.from({ length: PARALLEL_REQUESTS }, worker));
-    rmSync(configHome, { recursive: true });
+    try {
+      await Promise.all(Array.from({ length: PARALLEL_REQUESTS }, worker));
+    } finally {
+      rmSync(configHome, { recursive: true });
+    }
     return all;
   };
 }
@@ -82,7 +85,7 @@ function proofd(config) {
 // Each checker returns, for every input, its findings: the corrected texts that each one offers,
 // and for a tool that points at a place in the input, where it starts and ends.
 export const checkers = {
-  "proofd, Claude Sonnet": proofd('provider = "claude"\nmodel = "sonnet"\n'),
+  "proofd, Claude Sonnet 5.6": proofd('provider = "claude"\nmodel = "claude-sonnet-5-6"\n'),
   "proofd, Qwen3 4B (local)": proofd(
     'provider = "openai-compat"\nbase_url = "http://localhost:1234/v1"\nmodel = "qwen/qwen3-4b-2507"\n',
   ),

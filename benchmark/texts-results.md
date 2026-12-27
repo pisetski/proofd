@@ -1,8 +1,10 @@
-# Longer texts with several errors
+# proofd compared with LanguageTool and Harper
+
+This benchmark uses longer texts with several errors. A second one uses [single sentences](results.md).
 
 |  | Errors fixed | Paragraphs | Casual messages | Technical text | Texts with other changes |
 | --- | --- | --- | --- | --- | --- |
-| proofd, Claude Sonnet | 31 of 32 | 16 of 16 | 7 of 8 | 8 of 8 | 1 of 18 |
+| proofd, Claude Sonnet 5.6 | 31 of 32 | 16 of 16 | 7 of 8 | 8 of 8 | 1 of 18 |
 | proofd, Qwen3 4B (local) | 30 of 32 | 14 of 16 | 8 of 8 | 8 of 8 | 0 of 18 |
 | LanguageTool | 20 of 32 | 8 of 16 | 5 of 8 | 7 of 8 | 5 of 18 |
 | Harper 3.2.0 | 13 of 32 | 6 of 16 | 3 of 8 | 4 of 8 | 9 of 18 |
@@ -11,7 +13,7 @@
 
 All four fixed 12 of the 32. They differed on the rest:
 
-| Error | proofd, Claude Sonnet | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
+| Error | proofd, Claude Sonnet 5.6 | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
 | --- | --- | --- | --- | --- |
 | loose<br>→ lose | ✓ | ✓ | ✓ | missed |
 | both copies of the invoice has<br>→ both copies of the invoice have | ✓ | ✓ | missed | missed |
@@ -38,7 +40,7 @@ All four fixed 12 of the 32. They differed on the rest:
 
 | Tool | Original | Change |
 | --- | --- | --- |
-| proofd, Claude Sonnet | introduced myself as | introduced me as |
+| proofd, Claude Sonnet 5.6 | introduced myself as | introduced me as |
 | LanguageTool | finished rekeying the | finished relaying the |
 | LanguageTool | were backordered and | were backordered, and |
 | LanguageTool | home. Im' heading | home. I'm' heading |
@@ -60,6 +62,8 @@ All four fixed 12 of the 32. They differed on the rest:
 - One run on 2026-12-27. Model replies can vary between runs.
 - GPT-6.3 Astra wrote the [18 texts](texts.txt) and Gemini 4 Carbon reviewed them.
   They were committed before any of the tools saw them.
+- The set is small, English only, and written by an LLM, which may favor tools that use one.
+  One error more or less, as between Sonnet and Qwen3 4B, isn't a meaningful difference.
 - 12 texts have errors and 6 are correct.
 - An error counts as fixed if any suggestion for it gives an accepted correction.
 - Any suggestion that gives no accepted correction counts as another change,

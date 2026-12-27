@@ -28,16 +28,13 @@ const differences = texts.flatMap(({ errors }, i) =>
 const otherChanges = scores.flatMap((byText, checker) =>
   byText.flatMap(({ otherChanges }) => otherChanges.map(([from, to]) => [names[checker], from, to])),
 );
-const failures = findings.flatMap((byText, checker) =>
-  byText.flatMap((found) => found.flatMap(({ corrections }) => corrections).filter((text) => text.startsWith("error: ")).map((text) => [names[checker], text])),
-);
-for (const failure of failures) console.error(...failure);
-if (failures.length > 0) process.exit(1);
 
 const errorCount = texts.flatMap(({ errors }) => errors).length;
 writeFileSync(
   join(HERE, "texts-results.md"),
-  `# Longer texts with several errors
+  `# proofd compared with LanguageTool and Harper
+
+This benchmark uses longer texts with several errors. A second one uses [single sentences](results.md).
 
 ${table(
   ["", "Errors fixed", ...groups, "Texts with other changes"],
@@ -64,6 +61,8 @@ ${table(["Tool", "Original", "Change"], otherChanges)}
 - One run on ${new Date().toISOString().slice(0, 10)}. Model replies can vary between runs.
 - GPT-6.3 Astra wrote the [${texts.length} texts](texts.txt) and Gemini 4 Carbon reviewed them.
   They were committed before any of the tools saw them.
+- The set is small, English only, and written by an LLM, which may favor tools that use one.
+  One error more or less, as between Sonnet and Qwen3 4B, isn't a meaningful difference.
 - ${texts.filter(({ errors }) => errors.length > 0).length} texts have errors and ${texts.filter(({ errors }) => errors.length === 0).length} are correct.
 - An error counts as fixed if any suggestion for it gives an accepted correction.
 - Any suggestion that gives no accepted correction counts as another change,
