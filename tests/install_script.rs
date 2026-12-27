@@ -11,7 +11,7 @@ set timeout 10
 set answers [lrange $argv 1 end]
 spawn -noecho /bin/bash -c [lindex $argv 0]
 expect {
-    "Choice \\\[1\\\]: " {
+    "Choice: " {
         if {[llength $answers] == 0} { exit 98 }
         send "[lindex $answers 0]\r"
         set answers [lrange $answers 1 end]
@@ -22,8 +22,11 @@ expect {
 }
 exit [lindex [wait] 3]
 "#;
+const NO_CHOICE: &str = "No model chosen, so proofd will use a local one. To change it, edit ~/.config/proofd/config.toml.";
 const WITHOUT_A_TERMINAL: &str = "use POSIX; POSIX::setsid() > 0 or die; exec @ARGV";
 const MENU: &str = "Which model should proofd use?";
+const LOCAL_MODEL_GUIDE: &str =
+    "https://github.com/pisetski/proofd/blob/main/docs/guide.md#set-up-a-local-model";
 
 fn set_up_model_only() -> String {
     let definitions = INSTALLER
@@ -43,6 +46,7 @@ impl Installer {
             home: tempfile::tempdir().unwrap(),
         };
         installer.add_command("uname", "echo arm64");
+        installer.add_command("curl", "exit 7");
         installer
     }
 
@@ -55,13 +59,6 @@ impl Installer {
 
     fn path(&self, rel: &str) -> PathBuf {
         self.home.path().join(rel)
-    }
-
-    fn no_choice_message(&self) -> String {
-        format!(
-            "No model chosen, so proofd will use a local server. To change it, edit {}.",
-            self.path(".config/proofd/config.toml").display()
-        )
     }
 
     fn config(&self) -> Option<String> {
@@ -112,31 +109,31 @@ fn a_choice_saves_the_default_model_of_that_provider_and_says_it_is_a_recommenda
             &[""][..],
             "openai-compat",
             "qwen/qwen3-4b-2507",
-            "Qwen3 4B is recommended. To use any other local model, change it in that file.",
+            "Using Qwen3 4B, the recommended local model. To change it, edit ~/.config/proofd/config.toml.",
         ),
         (
             &["1"],
             "openai-compat",
             "qwen/qwen3-4b-2507",
-            "Qwen3 4B is recommended. To use any other local model, change it in that file.",
+            "Using Qwen3 4B, the recommended local model. To change it, edit ~/.config/proofd/config.toml.",
         ),
         (
             &["2"],
             "claude",
             "sonnet",
-            "Claude Sonnet is recommended. To use any other Claude model, change it in that file.",
+            "Using Claude Sonnet, the recommended Claude model. To change it, edit ~/.config/proofd/config.toml.",
         ),
         (
             &["3"],
             "opencode",
             "opencode/glm-5.3-flash#low",
-            "GLM-5.3 Flash is recommended. To use any other OpenCode model, change it in that file.",
+            "Using GLM-5.3 Flash, the recommended OpenCode model. To change it, edit ~/.config/proofd/config.toml.",
         ),
         (
             &["9", "claude", "2"],
             "claude",
             "sonnet",
-            "Claude Sonnet is recommended. To use any other Claude model, change it in that file.",
+            "Using Claude Sonnet, the recommended Claude model. To change it, edit ~/.config/proofd/config.toml.",
         ),
     ] {
         let installer = Installer::new();
@@ -184,7 +181,7 @@ fn an_existing_config_is_kept_without_asking() {
 
         assert!(!output.contains(MENU), "{folder}: {output}");
         assert!(
-            output.contains(config.to_str().unwrap()),
+            output.contains(&format!("~/{folder}/proofd/config.toml")),
             "{folder}: {output}"
         );
         assert_eq!(
@@ -223,7 +220,7 @@ fn a_choice_that_cannot_be_saved_does_not_stop_the_installer() {
 
     let output = installer.set_up_model_answering(&["1"]);
 
-    assert!(!output.contains("Saved your choice"), "{output}");
+    assert!(!output.contains("Using Qwen3 4B"), "{output}");
     assert!(output.contains("provider = \"openai-compat\""), "{output}");
     assert!(
         output.contains("model = \"qwen/qwen3-4b-2507\""),
@@ -253,7 +250,9 @@ fn without_a_terminal_it_asks_nothing_and_saves_nothing() {
 
     let output = installer.set_up_model_without_a_terminal();
 
-    assert_eq!(output, installer.no_choice_message() + "\n");
+    assert!(output.starts_with(NO_CHOICE), "{output}");
+    assert!(output.contains(LOCAL_MODEL_GUIDE), "{output}");
+    assert!(!output.contains(MENU), "{output}");
     assert_eq!(installer.config(), None);
 }
 
@@ -264,7 +263,7 @@ fn ctrl_d_at_the_menu_saves_nothing_and_says_so() {
     let output = installer.set_up_model_answering(&["\u{4}"]);
 
     assert!(output.contains(MENU), "{output}");
-    assert!(output.contains(&installer.no_choice_message()), "{output}");
+    assert!(output.contains(NO_CHOICE), "{output}");
     assert_eq!(installer.config(), None);
 }
 
@@ -276,7 +275,35 @@ fn an_intel_mac_is_not_sent_to_lm_studio() {
     let output = installer.set_up_model_answering(&[""]);
 
     assert!(!output.contains("Local, in LM Studio"), "{output}");
-    assert!(output.contains("1) Local"), "{output}");
+    assert!(output.contains("1. Local"), "{output}");
+}
+
+#[test]
+fn a_local_model_that_is_not_served_yet_gets_a_link_to_the_guide() {
+    let other_model = r#"echo '{"data":[{"id":"some/other-model"}]}'"#;
+    for curl in ["exit 7", other_model] {
+        let installer = Installer::new();
+        installer.add_command("curl", curl);
+
+        let output = installer.set_up_model_answering(&["1"]);
+
+        assert!(output.contains(LOCAL_MODEL_GUIDE), "{curl}: {output}");
+    }
+    assert!(include_str!("../docs/guide.md").contains("\n## Set up a local model\n"));
+}
+
+#[test]
+fn a_model_that_needs_no_local_setup_gets_no_link() {
+    let served = r#"case "$*" in *http://localhost:1234/v1/models*) echo '{"data":[{"id":"qwen/qwen3-4b-2507"}]}' ;; esac"#;
+    for (answer, curl) in [("1", served), ("2", "exit 7"), ("3", "exit 7")] {
+        let installer = Installer::new();
+        installer.add_command("curl", curl);
+
+        let output = installer.set_up_model_answering(&[answer]);
+
+        assert!(output.contains("Using "), "{answer}: {output}");
+        assert!(!output.contains("guide.md"), "{answer}: {output}");
+    }
 }
 
 #[test]

@@ -34,8 +34,13 @@ clang "$SCRIPT_DIR"/*.m \
 cp "$PROOFD_BIN" "$BIN_DIR/proofd"
 cp "$SCRIPT_DIR/Info.plist" "$APP/Contents/Info.plist"
 
-codesign --sign - --force "$BIN_DIR/proofd"
-codesign --sign - --force "$APP"
+# codesign reports every signature it replaces, even when all is well.
+sign() {
+    local output
+    output="$(codesign --sign - --force "$1" 2>&1)" || { echo "$output" >&2; return 1; }
+}
+sign "$BIN_DIR/proofd"
+sign "$APP"
 
 mkdir -p "$OUT_DIR"
 DEST="$OUT_DIR/$APP_NAME"

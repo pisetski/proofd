@@ -10,12 +10,15 @@ CLI_LINK="$HOME/.local/bin/proofd"
 RELEASE_URL="https://github.com/pisetski/proofd/releases/latest/download/proofd-$(uname -m).tar.gz"
 SERVICE="io.github.pisetski.proofd - Proofread Selection - proofreadService"
 CONFIG_PATH="$HOME/.config/proofd/config.toml"
+LOCAL_SERVER="http://localhost:1234/v1"
+LOCAL_MODEL="qwen/qwen3-4b-2507"
+LOCAL_MODEL_GUIDE="https://github.com/pisetski/proofd/blob/main/docs/guide.md#set-up-a-local-model"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
 build_app() {
     local repo_root
     repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-    bash "$repo_root/macos/build.sh" "$(dirname "$APP_PATH")"
+    bash "$repo_root/macos/build.sh" "$(dirname "$APP_PATH")" >/dev/null
 }
 
 # curl doesn't quarantine what it downloads, so macOS runs the locally signed app.
@@ -23,13 +26,12 @@ download_app() {
     local download_dir
     download_dir="$(mktemp -d /tmp/proofd-download.XXXXXX)"
     trap "rm -rf '$download_dir'" EXIT
-    echo "Downloading $RELEASE_URL"
+    echo "Downloading proofd..."
     curl -fsSL "$RELEASE_URL" -o "$download_dir/proofd.tar.gz"
     tar -xzf "$download_dir/proofd.tar.gz" -C "$download_dir"
     mkdir -p "$(dirname "$APP_PATH")"
     rm -rf "$APP_PATH"
     mv "$download_dir/proofd.app" "$APP_PATH"
-    echo "Installed $APP_PATH"
 }
 
 service_has_settings() {
@@ -58,6 +60,10 @@ existing_config() {
     return 1
 }
 
+with_tilde() {
+    echo "~${1#"$HOME"}"
+}
+
 has_terminal() {
     { : </dev/tty; } 2>/dev/null
 }
@@ -68,28 +74,29 @@ ask_for_provider() {
     cat >&2 <<MENU
 
 Which model should proofd use?
-  1) Local, $local_server (default)
-  2) Claude Code
-  3) OpenCode
+  1. Local, $local_server (default)
+  2. Claude Code
+  3. OpenCode
 MENU
-    while read -rp "Choice [1]: " choice; do
+    while read -rp "Choice: " choice; do
         case "$choice" in
             "" | 1) echo openai-compat && return ;;
             2) echo claude && return ;;
             3) echo opencode && return ;;
         esac
     done
+    echo >&2
     return 1
 }
 
 config_for() {
     case "$1" in
-        openai-compat) cat <<'CONFIG' ;;
+        openai-compat) cat <<CONFIG ;;
 provider = "openai-compat"
-base_url = "http://localhost:1234/v1"
+base_url = "$LOCAL_SERVER"
 
 # Models that reason first can be too slow.
-model = "qwen/qwen3-4b-2507"
+model = "$LOCAL_MODEL"
 CONFIG
         claude) cat <<'CONFIG' ;;
 provider = "claude"
@@ -102,33 +109,44 @@ CONFIG
     esac
 }
 
+recommended_model_for() {
+    case "$1" in
+        openai-compat) echo "Qwen3 4B, the recommended local model" ;;
+        claude) echo "Claude Sonnet, the recommended Claude model" ;;
+        opencode) echo "GLM-5.3 Flash, the recommended OpenCode model" ;;
+    esac
+}
+
 save_config_for() {
     if mkdir -p "$(dirname "$CONFIG_PATH")" && config_for "$1" >"$CONFIG_PATH"; then
-        echo "Saved your choice in $CONFIG_PATH"
+        echo "Using $(recommended_model_for "$1"). To change it, edit $(with_tilde "$CONFIG_PATH")."
     else
-        echo "Couldn't save your choice. Put this in $CONFIG_PATH:"
+        echo "Couldn't save your choice. Put this in $(with_tilde "$CONFIG_PATH"):"
         config_for "$1" | sed 's/^/  /'
     fi
-    case "$1" in
-        openai-compat) echo "Qwen3 4B is recommended. To use any other local model, change it in that file." ;;
-        claude) echo "Claude Sonnet is recommended. To use any other Claude model, change it in that file." ;;
-        opencode) echo "GLM-5.3 Flash is recommended. To use any other OpenCode model, change it in that file." ;;
-    esac
+}
+
+local_model_is_served() {
+    [[ "$(curl -fs --noproxy '*' --max-time 2 "$LOCAL_SERVER/models")" == *"\"$LOCAL_MODEL\""* ]]
 }
 
 set_up_model() {
     local config provider
     if config="$(existing_config)"; then
-        echo "Kept your settings in $config. Edit it to change the model."
+        echo "Kept your settings in $(with_tilde "$config"). To change the model, edit that file."
         return
     fi
 
-    if ! has_terminal || ! provider="$(ask_for_provider </dev/tty 2>/dev/tty)"; then
-        echo "No model chosen, so proofd will use a local server. To change it, edit $CONFIG_PATH."
-        return
+    if has_terminal && provider="$(ask_for_provider </dev/tty 2>/dev/tty)"; then
+        save_config_for "$provider"
+    else
+        provider=openai-compat
+        echo "No model chosen, so proofd will use a local one. To change it, edit $(with_tilde "$CONFIG_PATH")."
     fi
-    save_config_for "$provider"
-    if [[ "$provider" != openai-compat ]] && ! command -v "$provider" >/dev/null; then
+
+    if [[ "$provider" == openai-compat ]]; then
+        local_model_is_served || printf '\n%s\n  %s\n' "Next, set up the local model:" "$LOCAL_MODEL_GUIDE"
+    elif ! command -v "$provider" >/dev/null; then
         echo "$provider isn't on your PATH. Install it before you use proofd."
     fi
 }
@@ -145,25 +163,29 @@ main() {
 
     mkdir -p "$(dirname "$CLI_LINK")"
     ln -sf "$APP_PATH/Contents/MacOS/proofd" "$CLI_LINK"
-    echo "Linked $CLI_LINK"
+    echo "Installed $(with_tilde "$APP_PATH") and the proofd command in $(with_tilde "$(dirname "$CLI_LINK")")."
 
     "$LSREGISTER" -f "$APP_PATH"
     /System/Library/CoreServices/pbs -update
 
     [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] ||
-        echo "Add ~/.local/bin to PATH to run proofd from the terminal."
+        echo "Add ~/.local/bin to your PATH to run proofd in the terminal."
 
-    if service_has_settings; then
-        echo "Kept your settings for Proofread Selection."
-    else
+    local had_service_settings=true
+    if ! service_has_settings; then
+        had_service_settings=false
         turn_on_service
-        echo "Turned on Proofread Selection with the shortcut Control-Shift-Comma."
-        echo "Restart open apps to use it there."
     fi
-    echo "To turn it on or off or change its shortcut, go to System Settings > Keyboard >"
-    echo "Keyboard Shortcuts > Services > Text."
 
     set_up_model
+
+    echo
+    if "$had_service_settings"; then
+        echo "Kept your settings for the Proofread Selection service."
+    else
+        echo "To proofread, select text and press Control-Shift-Comma. Restart open apps first."
+        echo "To change the shortcut, go to System Settings > Keyboard > Keyboard Shortcuts > Services > Text."
+    fi
 }
 
 main "$@"
