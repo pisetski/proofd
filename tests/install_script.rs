@@ -31,6 +31,7 @@ const LSREGISTER: &str =
 const PROOFD_IN_APP: &str = "Contents/MacOS/proofd";
 const NEW_PROOFD: &str = "#!/bin/sh\necho new proofd\n";
 const MENU: &str = "Which model should proofd use?";
+const LOCAL_MODEL: &str = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M";
 const LOCAL_MODEL_GUIDE: &str =
     "https://github.com/pisetski/proofd/blob/main/docs/guide.md#set-up-a-local-model";
 
@@ -59,7 +60,6 @@ impl Installer {
             home: tempfile::tempdir().unwrap(),
         };
         installer.add_command("uname", "echo arm64");
-        installer.add_command("sw_vers", "echo 14.0");
         installer.add_command("curl", "exit 7");
         installer
     }
@@ -174,13 +174,13 @@ fn a_choice_saves_the_default_model_of_that_provider_and_says_it_is_a_recommenda
         (
             &[""][..],
             "openai-compat",
-            "qwen/qwen3-4b-2507",
+            LOCAL_MODEL,
             "Using Qwen3 4B, the recommended local model. To change it, edit ~/.config/proofd/config.toml.",
         ),
         (
             &["1"],
             "openai-compat",
-            "qwen/qwen3-4b-2507",
+            LOCAL_MODEL,
             "Using Qwen3 4B, the recommended local model. To change it, edit ~/.config/proofd/config.toml.",
         ),
         (
@@ -213,6 +213,10 @@ fn a_choice_saves_the_default_model_of_that_provider_and_says_it_is_a_recommenda
         let output = installer.set_up_model_answering(answers);
 
         assert!(output.contains(MENU), "answers {answers:?}: {output}");
+        assert!(
+            output.contains("1. Local, in llama.cpp (default)"),
+            "{output}"
+        );
         assert!(output.contains(message), "answers {answers:?}: {output}");
         let config = installer.config().unwrap();
         for line in [
@@ -295,7 +299,7 @@ fn a_choice_that_cannot_be_saved_does_not_stop_the_installer() {
     assert!(!output.contains("Using Qwen3 4B"), "{output}");
     assert!(output.contains("provider = \"openai-compat\""), "{output}");
     assert!(
-        output.contains("model = \"qwen/qwen3-4b-2507\""),
+        output.contains(&format!("model = \"{LOCAL_MODEL}\"")),
         "{output}"
     );
 }
@@ -340,19 +344,6 @@ fn ctrl_d_at_the_menu_saves_nothing_and_says_so() {
 }
 
 #[test]
-fn a_mac_that_cannot_run_lm_studio_is_not_sent_to_it() {
-    for (command, script) in [("uname", "echo x86_64"), ("sw_vers", "echo 13.7.8")] {
-        let installer = Installer::new();
-        installer.add_command(command, script);
-
-        let output = installer.set_up_model_answering(&[""]);
-
-        assert!(!output.contains("Local, in LM Studio"), "{output}");
-        assert!(output.contains("1. Local"), "{output}");
-    }
-}
-
-#[test]
 fn a_local_model_that_is_not_served_yet_gets_a_link_to_the_guide() {
     let other_model = r#"echo '{"data":[{"id":"some/other-model"}]}'"#;
     for curl in ["exit 7", other_model] {
@@ -363,14 +354,20 @@ fn a_local_model_that_is_not_served_yet_gets_a_link_to_the_guide() {
 
         assert!(output.contains(LOCAL_MODEL_GUIDE), "{curl}: {output}");
     }
-    assert!(include_str!("../docs/guide.md").contains("\n## Set up a local model\n"));
+    let guide = include_str!("../docs/guide.md");
+    assert!(guide.contains("\n## Set up a local model\n"));
+    assert!(guide.contains(&format!(
+        "\nllama-server -hf {LOCAL_MODEL} -c 8192 --port 9931\n"
+    )));
 }
 
 #[test]
 fn a_model_that_needs_no_local_setup_gets_no_link() {
-    let served = r#"case "$*" in *http://localhost:1234/v1/models*) echo '{"data":[{"id":"qwen/qwen3-4b-2507"}]}' ;; esac"#;
+    let served = format!(
+        r#"case "$*" in *http://localhost:9931/v1/models*) echo '{{"data":[{{"id":"{LOCAL_MODEL}"}}]}}' ;; esac"#
+    );
     for (answer, curl) in [
-        ("1", served),
+        ("1", served.as_str()),
         ("2", "exit 7"),
         ("3", "exit 7"),
         ("4", "exit 7"),

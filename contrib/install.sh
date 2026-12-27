@@ -10,8 +10,8 @@ CLI_LINK="$HOME/.local/bin/proofd"
 RELEASE_URL="https://github.com/pisetski/proofd/releases/latest/download/proofd-$(uname -m).tar.gz"
 SERVICE="io.github.pisetski.proofd - Proofread Selection - proofreadService"
 CONFIG_PATH="$HOME/.config/proofd/config.toml"
-LOCAL_SERVER="http://localhost:1234/v1"
-LOCAL_MODEL="qwen/qwen3-4b-2507"
+LOCAL_SERVER="http://localhost:9931/v1"
+LOCAL_MODEL="unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
 LOCAL_MODEL_GUIDE="https://github.com/pisetski/proofd/blob/main/docs/guide.md#set-up-a-local-model"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
@@ -69,14 +69,11 @@ has_terminal() {
 }
 
 ask_for_provider() {
-    local choice local_server="in LM Studio"
-    if [[ "$(uname -m)" == x86_64 || "$(sw_vers -productVersion)" == 13.* ]]; then
-        local_server="in a server you set up"
-    fi
-    cat >&2 <<MENU
+    local choice
+    cat >&2 <<'MENU'
 
 Which model should proofd use?
-  1. Local, $local_server (default)
+  1. Local, in llama.cpp (default)
   2. Claude Code
   3. Codex
   4. OpenCode

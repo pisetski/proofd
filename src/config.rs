@@ -9,11 +9,11 @@ const CONFIG_FILE: &str = "config.toml";
 const DEFAULT_TIMEOUT_SECS: u64 = 25;
 pub(crate) const MAX_TIMEOUT_SECS: u64 = 600;
 const TIMEOUT_SECS_LIMITS: RangeInclusive<u64> = 1..=MAX_TIMEOUT_SECS;
-const DEFAULT_MAX_INPUT_CHARS: usize = 8_000;
+const DEFAULT_MAX_INPUT_CHARS: usize = 4_000;
 // Checking a reply takes time quadratic in its length: seconds at the upper limit.
 const MAX_INPUT_CHARS_LIMITS: RangeInclusive<usize> = 1..=50_000;
-const DEFAULT_LOCAL_SERVER: &str = "http://localhost:1234/v1";
-const DEFAULT_LOCAL_MODEL: &str = "qwen/qwen3-4b-2507";
+const DEFAULT_LOCAL_SERVER: &str = "http://localhost:9931/v1";
+const DEFAULT_LOCAL_MODEL: &str = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M";
 const DEFAULT_CLAUDE_MODEL: &str = "sonnet";
 const DEFAULT_OPENCODE_MODEL: &str = "opencode/glm-5.3-flash#low";
 const DEFAULT_CODEX_MODEL: &str = "gpt-6-luna";
@@ -299,8 +299,11 @@ mod tests {
         }
     }
 
-    fn lm_studio() -> ProviderConfig {
-        openai_compat("qwen/qwen3-4b-2507", "http://localhost:1234/v1")
+    fn local_server() -> ProviderConfig {
+        openai_compat(
+            "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+            "http://localhost:9931/v1",
+        )
     }
 
     #[test]
@@ -308,9 +311,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("config.toml");
         let cfg = load(Some(&missing)).unwrap();
-        assert_eq!(cfg.provider, lm_studio());
+        assert_eq!(cfg.provider, local_server());
         assert_eq!(cfg.timeout, Duration::from_secs(25));
-        assert_eq!(cfg.max_input_chars, 8_000);
+        assert_eq!(cfg.max_input_chars, 4_000);
     }
 
     #[test]
@@ -402,17 +405,20 @@ max_input_chars = 2000
     #[test]
     fn model_and_server_default_to_the_providers_own() {
         for (toml, provider) in [
-            ("", lm_studio()),
-            ("provider = \"openai-compat\"", lm_studio()),
-            ("model = \" \"\nbase_url = \" \"", lm_studio()),
-            ("api_key = \" \"", lm_studio()),
+            ("", local_server()),
+            ("provider = \"openai-compat\"", local_server()),
+            ("model = \" \"\nbase_url = \" \"", local_server()),
+            ("api_key = \" \"", local_server()),
             (
                 "model = \"llama3\"",
-                openai_compat("llama3", "http://localhost:1234/v1"),
+                openai_compat("llama3", "http://localhost:9931/v1"),
             ),
             (
                 "base_url = \"http://localhost:11434/v1\"",
-                openai_compat("qwen/qwen3-4b-2507", "http://localhost:11434/v1"),
+                openai_compat(
+                    "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+                    "http://localhost:11434/v1",
+                ),
             ),
             ("provider = \"claude\"", claude("sonnet", None)),
             (

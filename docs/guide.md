@@ -11,23 +11,77 @@
 
 ## Set up a local model
 
-On an Intel Mac or macOS 13, use [another local server](#another-local-model), because LM
-Studio needs Apple silicon and macOS 14.
+Install [llama.cpp](https://github.com/ggml-org/llama.cpp) and start its server with
+Qwen3 4B. The first start downloads the model (2.5 GB). If you prefer an app with a
+window, use [LM Studio](#lm-studio).
 
-Install [LM Studio](https://lmstudio.ai) and open it once. Then download Qwen3 4B
-(2.3 GB) and start the server:
+```sh
+brew install llama.cpp
+llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M -c 8192 --port 9931
+```
+
+`-c 8192` limits the memory the server reserves. Without it, the server can run out. If
+you raise `max_input_chars`, raise `-c` as well: allow about one for each character.
+
+On an Intel Mac, or on macOS 14 or older, Homebrew compiles llama.cpp, which takes longer.
+This setup was tested only on Apple silicon.
+
+### Start it at login
+
+The server stops when you close the terminal. To run it in the background and start it at
+each login, stop it with <kbd>Control</kbd> <kbd>C</kbd> and run:
+
+```sh
+mkdir -p ~/Library/LaunchAgents
+cat > ~/Library/LaunchAgents/proofd.llama-server.plist <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>proofd.llama-server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$(command -v llama-server)</string>
+    <string>-hf</string><string>unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M</string>
+    <string>-c</string><string>8192</string>
+    <string>--port</string><string>9931</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+PLIST
+launchctl bootstrap gui/$UID ~/Library/LaunchAgents/proofd.llama-server.plist
+```
+
+To undo it:
+
+```sh
+launchctl bootout gui/$UID/proofd.llama-server
+rm ~/Library/LaunchAgents/proofd.llama-server.plist
+```
+
+## Change the model
+
+Edit `~/.config/proofd/config.toml`.
+
+### LM Studio
+
+[LM Studio](https://lmstudio.ai) needs Apple silicon and macOS 14 or later. Install it and
+open it once. Then download Qwen3 4B (2.3 GB) and start the server:
 
 ```sh
 ~/.lmstudio/bin/lms get qwen/qwen3-4b-2507
 ~/.lmstudio/bin/lms server start --port 1234
 ```
 
+```toml
+provider = "openai-compat"
+base_url = "http://localhost:1234/v1"
+model = "qwen/qwen3-4b-2507"
+```
+
 To keep the server running after a restart, turn on running it at login in LM Studio's
-settings.
-
-## Change the model
-
-Edit `~/.config/proofd/config.toml`.
+settings. LM Studio can save the full text of each request in `~/.lmstudio/server-logs`.
 
 ### Another local model
 
@@ -36,19 +90,9 @@ name:
 
 ```toml
 provider = "openai-compat"
-base_url = "http://localhost:1234/v1"
-model = "qwen/qwen3-4b-2507"
+base_url = "http://localhost:9931/v1"
+model = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
 ```
-
-For example, [llama.cpp](https://github.com/ggml-org/llama.cpp) can download Qwen3 4B
-(2.5 GB) and serve it:
-
-```sh
-brew install llama.cpp
-llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M --port 8080
-```
-
-Then set `base_url` to `http://localhost:8080/v1`.
 
 Avoid models that reason, like Gemma 4: they can take longer than the 30 seconds the
 Services menu allows.
@@ -137,7 +181,7 @@ When something fails, the badge shows a short reason. The details are in
 | Provider error       | Check the log, e.g. for an expired login or wrong `base_url`. |
 | Timed out            | Select less text, or use a faster model.                      |
 | Unexpected reply     | Try again. The model's reply wasn't a revision of your text.  |
-| Reply altered code   | Select the text around the code or link the model changed.    |
+| Reply altered code   | Select the text around the code or address the model changed. |
 
 **macOS blocks the app.** It isn't notarized, so macOS blocks a copy downloaded in
 a browser. Use the installer instead.
@@ -162,10 +206,11 @@ with it. The host stops it just before the 30 seconds macOS allows are up.
 A model can refuse, add a comment, or rewrite the text. proofd accepts a reply only if:
 
 - the digits and the number of paragraphs are the same
-- it has no more lines than the selection
+- it has no more lines than the selection, and no line was dropped
 - at most 35% of the characters changed, ignoring case
 - it's at most 10% shorter than the selection
-- code in backticks, fenced code blocks, and `http://` or `https://` addresses are the same
+- code in backticks, fenced code blocks, email addresses, and `http://` or `https://`
+  addresses are the same
 
 Short texts get more room, because a few fixes can change much of them. Up to 20
 characters may change if that's no more than about half of the text, and the reply may

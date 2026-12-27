@@ -87,7 +87,7 @@ function proofd(config) {
 export const checkers = {
   "proofd, Claude Sonnet 5.6": proofd('provider = "claude"\nmodel = "claude-sonnet-5-6"\n'),
   "proofd, Qwen3 4B (local)": proofd(
-    'provider = "openai-compat"\nbase_url = "http://localhost:1234/v1"\nmodel = "qwen/qwen3-4b-2507"\n',
+    'provider = "openai-compat"\nbase_url = "http://localhost:9931/v1"\nmodel = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"\n',
   ),
   LanguageTool: languageTool,
   "Harper 3.2.0": harper,

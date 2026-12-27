@@ -94,20 +94,22 @@ Seven were corrected before the first run.
 **Scoring.** An error counts as fixed if any suggestion for it gives an accepted sentence.
 The table shows one accepted sentence per error; the [list](sentences.txt) has them all.
 
-**Settings.** Qwen3 4B was the 4-bit MLX build of \`qwen/qwen3-4b-2507\`.
+**Settings.** Qwen3 4B was \`unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M\` in llama.cpp.
 Harper and LanguageTool used default settings, LanguageTool through its free public API.
 Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
 
 **Revisions.** After an earlier run, four debatable sentences were replaced and two missing accepted answers were added.
 This raised Claude Sonnet from 46 to 50, Qwen3 4B from 44 to 46, and LanguageTool from 29 to 33.
 Harper stayed at 17.
+Later, a prompt line that keeps slang was chosen from five wordings by comparing Qwen3 4B's results on these sentences.
+The default local model also moved from LM Studio's MLX build to llama.cpp's GGUF build.
 
 **Limitations.** These are results from one run on ${new Date().toISOString().slice(0, 10)}, and model replies vary.
 The set is small and written by an LLM, which may favor tools that use one.
 
 ## Reproduction
 
-Sign in to \`claude\`, serve \`qwen/qwen3-4b-2507\` from LM Studio, and run:
+Sign in to \`claude\`, [start the local model](../docs/guide.md#set-up-a-local-model), and run:
 
 \`\`\`sh
 cargo build --release && cd benchmark && npm install && node run.mjs

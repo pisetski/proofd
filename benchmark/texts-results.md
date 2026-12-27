@@ -5,19 +5,20 @@ This benchmark uses longer texts with several errors. A second one uses [single 
 |  | Errors fixed | Paragraphs | Casual messages | Technical text | Texts with other changes |
 | --- | --- | --- | --- | --- | --- |
 | proofd, Claude Sonnet 5.6 | 31 of 32 | 16 of 16 | 7 of 8 | 8 of 8 | 1 of 18 |
-| proofd, Qwen3 4B (local) | 30 of 32 | 14 of 16 | 8 of 8 | 8 of 8 | 0 of 18 |
+| proofd, Qwen3 4B (local) | 28 of 32 | 13 of 16 | 8 of 8 | 7 of 8 | 1 of 18 |
 | LanguageTool | 20 of 32 | 8 of 16 | 5 of 8 | 7 of 8 | 5 of 18 |
 | Harper 3.2.0 | 13 of 32 | 6 of 16 | 3 of 8 | 4 of 8 | 9 of 18 |
 
 ## Errors
 
-All four fixed 12 of the 32. They differed on the rest:
+All four fixed 11 of the 32. They differed on the rest:
 
 | Error | proofd, Claude Sonnet 5.6 | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
 | --- | --- | --- | --- | --- |
 | loose<br>→ lose | ✓ | ✓ | ✓ | missed |
 | both copies of the invoice has<br>→ both copies of the invoice have | ✓ | ✓ | missed | missed |
 | the locksmiths' signatures<br>→ the locksmith's signatures | ✓ | missed | missed | missed |
+| reimbursment<br>→ reimbursement | ✓ | missed | ✓ | ✓ |
 | photograph of the house<br>→ photograph of the horse | ✓ | missed | missed | missed |
 | had rose<br>→ had risen | ✓ | ✓ | missed | ✓ |
 | charge (including tax and gratuity came<br>→ charge (including tax and gratuity) came | ✓ | ✓ | flagged, no suggestion | missed |
@@ -34,13 +35,14 @@ All four fixed 12 of the 32. They differed on the rest:
 | three identical reminder's appeared<br>→ three identical reminders appeared | ✓ | ✓ | ✓ | missed |
 | this two steps<br>→ these two steps | ✓ | ✓ | ✓ | missed |
 | read and right access<br>→ read and write access | ✓ | ✓ | ✓ | missed |
-| "Permission denied when<br>→ "Permission denied" when | ✓ | ✓ | flagged, no suggestion | flagged, no suggestion |
+| "Permission denied when<br>→ "Permission denied" when | ✓ | missed | flagged, no suggestion | flagged, no suggestion |
 
 ## Other changes
 
 | Tool | Original | Change |
 | --- | --- | --- |
 | proofd, Claude Sonnet 5.6 | introduced myself as | introduced me as |
+| proofd, Qwen3 4B (local) | temporary file. | temporary file." |
 | LanguageTool | finished rekeying the | finished relaying the |
 | LanguageTool | were backordered and | were backordered, and |
 | LanguageTool | home. Im' heading | home. I'm' heading |

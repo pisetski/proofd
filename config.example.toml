@@ -1,10 +1,10 @@
 # Copy to ~/.config/proofd/config.toml and keep one provider.
 # Without this file, proofd uses the local server below.
 
-# A local server, such as LM Studio, or another OpenAI-compatible API.
+# A local server, such as llama.cpp, or another OpenAI-compatible API.
 provider = "openai-compat"
-base_url = "http://localhost:1234/v1"
-model = "qwen/qwen3-4b-2507"
+base_url = "http://localhost:9931/v1"
+model = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
 # api_key = "..."              # only if the server needs one
 
 # Claude Code
@@ -22,4 +22,4 @@ model = "qwen/qwen3-4b-2507"
 # Optional
 # provider_bin = "~/bin/claude"  # only if proofd can't find the CLI
 # timeout_secs = 25              # up to 600; the Services menu stops at about 30
-# max_input_chars = 8000         # up to 50000; longer selections are refused
+# max_input_chars = 4000         # up to 50000; longer selections are refused

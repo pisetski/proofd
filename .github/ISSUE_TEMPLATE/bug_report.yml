@@ -25,7 +25,7 @@ body:
     id: model
     attributes:
       label: Model
-      placeholder: Qwen3 4B in LM Studio
+      placeholder: Qwen3 4B in llama.cpp
     validations:
       required: true
   - type: input
