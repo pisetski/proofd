@@ -6,59 +6,30 @@
 - [Change the prompt](#change-the-prompt)
 - [Troubleshooting](#troubleshooting)
 - [How it works](#how-it-works)
-- [Build from source](#build-from-source)
 - [Uninstall](#uninstall)
 
 ## Set up a local model
 
 Install [llama.cpp](https://github.com/ggml-org/llama.cpp) and start its server with
-Qwen3 4B. The first start downloads the model (2.5 GB). If you prefer an app with a
-window, use [LM Studio](#lm-studio).
+Qwen3 4B. The first start downloads the model (2.5 GB).
 
 ```sh
 brew install llama.cpp
 llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M -c 8192 --port 9931
 ```
 
-`-c 8192` limits the memory the server reserves. Without it, the server can run out. If
-you raise `max_input_chars`, raise `-c` as well: allow about one for each character.
+`-c 8192` limits the context to 8,192 tokens, which takes about 1.2 GB of memory on top of
+the model. If you raise `max_input_chars`, raise it as well.
 
-On an Intel Mac, or on macOS 14 or older, Homebrew compiles llama.cpp, which takes longer.
-This setup was tested only on Apple silicon.
+If you chose another model during the install, put this in `~/.config/proofd/config.toml`:
 
-### Start it at login
-
-The server stops when you close the terminal. To run it in the background and start it at
-each login, stop it with <kbd>Control</kbd> <kbd>C</kbd> and run:
-
-```sh
-mkdir -p ~/Library/LaunchAgents
-cat > ~/Library/LaunchAgents/proofd.llama-server.plist <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>proofd.llama-server</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>$(command -v llama-server)</string>
-    <string>-hf</string><string>unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M</string>
-    <string>-c</string><string>8192</string>
-    <string>--port</string><string>9931</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-PLIST
-launchctl bootstrap gui/$UID ~/Library/LaunchAgents/proofd.llama-server.plist
+```toml
+provider = "openai-compat"
+base_url = "http://localhost:9931/v1"
+model = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
 ```
 
-To undo it:
-
-```sh
-launchctl bootout gui/$UID/proofd.llama-server
-rm ~/Library/LaunchAgents/proofd.llama-server.plist
-```
+You can also use [LM Studio](#lm-studio) or [another local server](#another-local-model).
 
 ## Change the model
 
@@ -85,14 +56,8 @@ settings. LM Studio can save the full text of each request in `~/.lmstudio/serve
 
 ### Another local model
 
-Any local server with an OpenAI-compatible API works. Set its address and the model's
-name:
-
-```toml
-provider = "openai-compat"
-base_url = "http://localhost:9931/v1"
-model = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
-```
+Any local server with an OpenAI-compatible API works. Set `base_url` to its address and
+`model` to the model's name.
 
 Avoid models that reason, like Gemma 4: they can take longer than the 30 seconds the
 Services menu allows.
@@ -220,18 +185,6 @@ The limits come from a few dozen examples, not a large dataset.
 
 The check for code and addresses covers common Markdown, not every case. For example, it
 skips blocks fenced with `~~~`.
-
-## Build from source
-
-You need Xcode Command Line Tools and [Rust](https://rustup.rs) 1.88 or newer.
-
-```sh
-git clone https://github.com/pisetski/proofd && cd proofd
-make install
-```
-
-Like the installer, this puts `proofd.app` in `~/Applications` and links the
-`proofd` command into `~/.local/bin`.
 
 ## Uninstall
 

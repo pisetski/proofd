@@ -18,7 +18,7 @@ more accurate, faster, or work in more apps fit well. These don't:
 
 ## Build and test
 
-[Build from source](docs/guide.md#build-from-source) lists what you need, and
+[Install](README.md#install) shows how to build from source, and
 [How it works](docs/guide.md#how-it-works) explains the parts. Run the same checks as CI
 before you open a pull request:
 
