@@ -2,14 +2,14 @@
 
 |  | Errors fixed | Correct sentences left alone |
 | --- | --- | --- |
-| proofd, Claude Sonnet | 37 of 40 | 20 of 20 |
-| proofd, Qwen3 4B (local) | 35 of 40 | 20 of 20 |
-| LanguageTool | 26 of 40 | 20 of 20 |
-| Harper 3.2.0 | 17 of 40 | 16 of 20 |
+| proofd, Claude Sonnet | 46 of 50 | 25 of 25 |
+| proofd, Qwen3 4B (local) | 44 of 50 | 23 of 25 |
+| LanguageTool | 29 of 50 | 25 of 25 |
+| Harper 3.2.0 | 17 of 50 | 20 of 25 |
 
 ## Errors
 
-All four fixed 17 of the 40. They differed on the rest:
+All four fixed 17 of the 50. They differed on the rest:
 
 | Sentence | proofd, Claude Sonnet | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
 | --- | --- | --- | --- | --- |
@@ -36,10 +36,20 @@ All four fixed 17 of the 40. They differed on the rest:
 | She entered to the room without knocking. | ✓ | ✓ | missed | missed |
 | My brother has 30 years old today. | ✓ | My brother has turned 30 today. | ✓ | missed |
 | Please inform to me about any changes to the schedule. | ✓ | ✓ | missed | missed |
+| Please review the draft before lunch Morgan. | ✓ | ✓ | missed | missed |
+| The managers office closes promptly at five every afternoon. | ✓ | ✓ | ✓ | missed |
+| When the delivery arrives please notify the front desk. | ✓ | ✓ | missed | missed |
+| Could you forward the updated schedule to everyone. | ✓ | ✓ | ✓ | missed |
+| The note said, "Return all keys by Friday". | ✓ | ✓ | missed | missed |
+| We need a well trained assistant for the reception desk. | ✓ | ✓ | ✓ | missed |
+| The application requires: a signature, a date, and an address. | missed | missed | missed | missed |
+| The maintenance report (including photographs and repair estimates is ready. | ✓ | ✓ | flagged, no suggestion | missed |
+| The updated schedule, will be posted on the office noticeboard. | ✓ | ✓ | missed | missed |
+| The package arrived safely before the warehouse closed | ✓ | ✓ | missed | missed |
 
 ## Correct sentences
 
-All four left 16 of the 20 alone. They differed on the rest:
+All four left 19 of the 25 alone. They differed on the rest:
 
 | Sentence | proofd, Claude Sonnet | proofd, Qwen3 4B (local) | LanguageTool | Harper 3.2.0 |
 | --- | --- | --- | --- | --- |
@@ -47,14 +57,17 @@ All four left 16 of the 20 alone. They differed on the rest:
 | Nginx handles the reverse proxy configuration on this server. | ✓ | ✓ | ✓ | Nine handles the reverse proxy configuration on this server. |
 | Saoirse will coordinate the workshop with the external consultants. | ✓ | ✓ | ✓ | Satire will coordinate the workshop with the external consultants. |
 | The report is due tomorrow, not that anyone seems concerned. | ✓ | ✓ | ✓ | flagged, no suggestion |
+| We ordered coffee, sandwiches and fresh fruit for lunch. | ✓ | We ordered coffee, sandwiches, and fresh fruit for lunch. | ✓ | We ordered coffee, sandwiches, and fresh fruit for lunch. |
+| The report has one goal: reduce unnecessary delays. | ✓ | The report has one goal: to reduce unnecessary delays. | ✓ | ✓ |
 
 ## Method
 
-- One run on 2026-12-26. Model replies can vary between runs.
-- ChatGPT wrote the [60 English sentences](sentences.txt). Seven were corrected before the first run.
+- One run on 2026-12-27. Model replies can vary between runs.
+  Three requests to the local model failed with a server error and were retried.
+- ChatGPT wrote the [75 English sentences](sentences.txt). Seven were corrected before the first run.
 - An error counts as fixed if any suggestion for it gives an accepted sentence.
 - Harper and LanguageTool ran with default settings, LanguageTool through its free public API.
-  Its picky mode scored the same. Premium wasn't tested.
+  Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
 
 To repeat it, sign in to `claude`, serve `qwen/qwen3-4b-2507` from LM Studio, and run:
 

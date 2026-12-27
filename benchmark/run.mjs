@@ -159,7 +159,7 @@ ${differences(correct)}
 - ChatGPT wrote the [${results.length} English sentences](sentences.txt). Seven were corrected before the first run.
 - An error counts as fixed if any suggestion for it gives an accepted sentence.
 - Harper and LanguageTool ran with default settings, LanguageTool through its free public API.
-  Its picky mode scored the same. Premium wasn't tested.
+  Its picky mode fixed as many errors but flagged two more correct sentences. Premium wasn't tested.
 
 To repeat it, sign in to \`claude\`, serve \`qwen/qwen3-4b-2507\` from LM Studio, and run:
 
