@@ -21,8 +21,8 @@ You need macOS 13 or later.
 curl -fsSL https://raw.githubusercontent.com/pisetski/proofd/main/contrib/install.sh | bash
 ```
 
-Or build it from source with Xcode Command Line Tools and [Rust](https://rustup.rs) 1.88
-or newer:
+The downloaded app isn't notarized. You can also build it from source with Xcode Command
+Line Tools and [Rust](https://rustup.rs) 1.88 or newer:
 
 ```sh
 git clone https://github.com/pisetski/proofd && cd proofd
@@ -32,9 +32,6 @@ make install
 Both run the [installer](contrib/install.sh), which asks which model to use. The default
 is Qwen3 4B, a local model that runs in [llama.cpp](https://github.com/ggml-org/llama.cpp).
 [Set it up](docs/guide.md#set-up-a-local-model) before the first use.
-
-The downloaded app isn't notarized. macOS opens it without a Gatekeeper check because
-`curl` doesn't quarantine downloads.
 
 ## Use
 
