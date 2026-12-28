@@ -15,11 +15,12 @@ Qwen3 4B. The first start downloads the model (2.5 GB).
 
 ```sh
 brew install llama.cpp
-llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M -c 8192 --port 9931
+llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M -c 8192 --port 9931 --cors-origins localhost
 ```
 
 `-c 8192` limits the context to 8,192 tokens, which takes about 1.2 GB of memory on top of
-the model. If you raise `max_input_chars`, raise it as well.
+the model. If you raise `max_input_chars`, raise it as well. `--cors-origins localhost`
+keeps websites from using the server.
 
 If you chose another model during the install, put this in `~/.config/proofd/config.toml`:
 
@@ -171,6 +172,7 @@ with it. The host stops it just before the 30 seconds macOS allows are up.
 A model can refuse, add a comment, or rewrite the text. proofd accepts a reply only if:
 
 - the digits and the number of paragraphs are the same
+- no decimal point became a comma, or the reverse
 - it has no more lines than the selection, and no line was dropped
 - at most 35% of the characters changed, ignoring case
 - it's at most 10% shorter than the selection

@@ -76,7 +76,8 @@ and [hosted services](docs/guide.md#an-api-key) that have an OpenAI-compatible A
   by itself.
 - It has no telemetry, never touches your clipboard, and needs no Accessibility
   permission.
-- It keeps no history, only a log of errors.
+- It keeps no history, only a log of errors. An error from the model's provider can quote
+  your text.
 - LM Studio, if you use it, can save your text in its own logs.
 - The model gets no tools, so selected text can't make it run commands.
 
