@@ -36,20 +36,22 @@ fn code_and_addresses(text: &str) -> Vec<String> {
 
 fn fenced_blocks(text: &str) -> Vec<String> {
     let mut blocks = Vec::new();
-    let mut open: Option<(usize, &str, Vec<&str>)> = None;
+    let mut open: Option<(&str, &str, Vec<&str>)> = None;
     for line in text.lines() {
         let fence = fence_in(line);
         match (&mut open, fence) {
-            (Some((marks, _, code)), Some((closing, ""))) if closing >= *marks => {
+            (Some((marks, _, code)), Some((closing, ""))) if closing.starts_with(*marks) => {
                 blocks.push(code.join("\n"));
                 open = None;
             }
             // A fence without a language, before one that has it, closed a block above the text.
             (Some((marks, language, code)), Some((opening, _)))
-                if opening < *marks || !language.is_empty() =>
+                if !opening.starts_with(*marks) || !language.is_empty() =>
             {
                 code.push(line.trim_end());
             }
+            // Some people underline headings with tildes.
+            (None, Some((marks, ""))) if marks.starts_with('~') => {}
             (_, Some((marks, language))) => open = Some((marks, language, Vec::new())),
             (Some((_, _, code)), None) => code.push(line.trim_end()),
             (None, None) => {}
@@ -63,11 +65,12 @@ fn fenced_blocks(text: &str) -> Vec<String> {
     blocks
 }
 
-fn fence_in(line: &str) -> Option<(usize, &str)> {
+fn fence_in(line: &str) -> Option<(&str, &str)> {
     let fence = line.trim_start_matches(|c| LIST_AND_QUOTE_MARKERS.contains(c));
-    let marks = backticks_at_start(fence);
-    let language = fence[marks..].trim();
-    (marks >= 3 && !language.contains('`')).then_some((marks, language))
+    let mark = fence.chars().next().filter(|c| "`~".contains(*c))?;
+    let language = fence.trim_start_matches(mark);
+    let marks = &fence[..fence.len() - language.len()];
+    (marks.len() >= 3 && !language.contains(mark)).then_some((marks, language.trim()))
 }
 
 fn backticks_at_start(text: &str) -> usize {
@@ -311,6 +314,11 @@ mod tests {
                 "- a\n  1. ```sh\n     make\n     ```",
             ),
             ("> ```\n> mkae\n> ```", "> ```\n> make\n> ```"),
+            ("Teh code:\n~~~sh\nmkae\n~~~", "The code:\n~~~sh\nmake\n~~~"),
+            ("~~~sh\n```\nteh\n~~~", "~~~sh\n```\nthe\n~~~"),
+            ("```\nTitle\n~~~\nteh\n```", "```\nTitle\n~~~\nthe\n```"),
+            ("~~~~sh\n~~~\nteh\n~~~~", "~~~~sh\n~~~\nthe\n~~~~"),
+            ("Teh code:\n~~~sh\nmkae", "The code:\n~~~sh\nmake"),
         ]);
     }
 
@@ -347,6 +355,11 @@ mod tests {
                 "Intro\n~~~\nTeh text\n\nUsage\n~~~",
                 "Intro\n~~~\nThe text\n\nUsage\n~~~",
             ),
+            (
+                "~~~sh\nls\n~~~\nThat lists teh files.",
+                "~~~sh\nls\n~~~\nThat lists the files.",
+            ),
+            ("~~~ Teh end ~~~\nBye", "~~~ The end ~~~\nBye"),
             (
                 "请看https://a.com/x，然候回来",
                 "请看https://a.com/x，然后回来",
