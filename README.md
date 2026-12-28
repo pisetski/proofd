@@ -92,8 +92,9 @@ and [hosted services](docs/guide.md#an-api-key) that have an OpenAI-compatible A
 
 ## Alternatives
 
-- **Harper and LanguageTool** are faster and can run offline, but miss more errors that
-  need context, like "She entered to the room". See the benchmarks on
+- **[Harper](https://writewithharper.com) and [LanguageTool](https://languagetool.org)** are
+  faster and can run offline, but miss more errors that need context, like "She entered to
+  the room". See the benchmarks on
   [longer texts](benchmark/texts-results.md) and [single sentences](benchmark/results.md).
 - **Apple's Writing Tools** need Apple silicon and a supported language and region, and
   don't let you choose the model or prompt.
