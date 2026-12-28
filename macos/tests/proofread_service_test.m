@@ -1,4 +1,5 @@
 #import "../BusyIndicator.h"
+#import "../ChromiumCustomData.h"
 #import "../ProofreadService.h"
 #import "../ServiceLog.h"
 #import "Expect.h"
@@ -21,6 +22,9 @@ static NSString *shownOutcome;
 @implementation CursorBusyIndicator
 - (void)finishWithSuccess {
     shownOutcome = @"checkmark";
+}
+- (void)finishWithPasteReminder {
+    shownOutcome = @"press ⌘V";
 }
 - (void)finishWithNoChanges {
     shownOutcome = @"no changes";
@@ -109,13 +113,15 @@ static void expectAStuckProofdIsStopped(void) {
     kill(pid, SIGKILL);
 }
 
-static void expectServiceAnswersTheMenuItemOf(NSString *infoPlistPath) {
+static void expectServiceAnswersTheMenuItemsOf(NSString *infoPlistPath) {
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:infoPlistPath];
-    NSString *message = info[@"NSServices"][0][@"NSMessage"];
-    expect(message.length > 0, @"Info.plist names no NSMessage");
-    SEL selector = NSSelectorFromString([message stringByAppendingString:@":userData:error:"]);
-    expect([ProofreadService instancesRespondToSelector:selector],
-           [NSString stringWithFormat:@"the service has no method for the NSMessage %@", message]);
+    NSArray<NSString *> *messages = [info[@"NSServices"] valueForKey:@"NSMessage"];
+    expect(messages.count == 2, @"Info.plist names two services");
+    for (NSString *message in messages) {
+        SEL selector = NSSelectorFromString([message stringByAppendingString:@":userData:error:"]);
+        expect([ProofreadService instancesRespondToSelector:selector],
+               [NSString stringWithFormat:@"the service has no method for the NSMessage %@", message]);
+    }
 }
 
 static void expectAFixIsPasted(void) {
@@ -137,7 +143,7 @@ static void expectTextWithNothingToFixIsKept(void) {
 
 static void expectAnAttachmentIsKept(void) {
     installProofdRunning(@"sed s/helo/hello/");
-    expectSelectionKept([NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter], @"Contains an attachment");
+    expectSelectionKept([NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter], @"Contains an image or emoji");
     expectNothingLogged(@"an attachment");
 }
 
@@ -158,6 +164,112 @@ static void expectAMissingProofdIsAFailure(void) {
     expectSelectionKept(@"helo there", @"Reinstall proofd");
 }
 
+static NSPasteboard *clipboardWith(NSDictionary<NSPasteboardType, id> *copies) {
+    NSPasteboard *clipboard = [NSPasteboard pasteboardWithUniqueName];
+    [clipboard clearContents];
+    [copies enumerateKeysAndObjectsUsingBlock:^(NSPasteboardType type, id copy, BOOL *stop) {
+        if ([copy isKindOfClass:[NSData class]]) [clipboard setData:copy forType:type];
+        else [clipboard setString:copy forType:type];
+    }];
+    return clipboard;
+}
+
+static NSDictionary<NSPasteboardType, id> *slackCopy(NSString *ops) {
+    NSString *texty = [NSString stringWithFormat:@"{\"ops\":%@}", ops];
+    return @{NSPasteboardTypeString: @"helo @Ann", @"com.example.old-copy": @"helo @Ann", kChromiumCustomDataType: encodedChromiumCustomData(@{@"slack/texty": texty})};
+}
+
+static NSString *const kMessageToAnn = @"[{\"insert\":\"helo \"},{\"insert\":\"@Ann\",\"attributes\":{\"slackmention\":{\"id\":\"U1\"}}}]";
+
+static NSString *proofreadClipboard(NSPasteboard *clipboard) {
+    shownOutcome = nil;
+    logged = [NSMutableString string];
+    NSString *error = nil;
+    [[[ProofreadService alloc] initWithClipboard:clipboard] proofreadClipboardService:[NSPasteboard pasteboardWithUniqueName]
+                                                                             userData:@""
+                                                                                error:&error];
+    return error;
+}
+
+static void expectClipboardKept(NSDictionary<NSPasteboardType, id> *copies, NSString *outcome) {
+    NSPasteboard *clipboard = clipboardWith(copies);
+    NSInteger copied = clipboard.changeCount;
+    NSString *error = proofreadClipboard(clipboard);
+    expect(clipboard.changeCount == copied, [NSString stringWithFormat:@"%@: the clipboard was changed", outcome]);
+    expect(error.length > 0, [NSString stringWithFormat:@"%@: no service error for the clipboard", outcome]);
+    expect([shownOutcome isEqualToString:outcome], [NSString stringWithFormat:@"clipboard %@: showed %@", outcome, shownOutcome]);
+    [clipboard releaseGlobally];
+}
+
+static void expectCopiedTextToBeFixedOnTheClipboard(void) {
+    installProofdRunning(@"sed s/helo/hello/");
+    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeString: @"helo there"});
+    NSString *error = proofreadClipboard(clipboard);
+    NSString *left = [clipboard stringForType:NSPasteboardTypeString];
+    expect([left isEqualToString:@"hello there"], [NSString stringWithFormat:@"the copied text is fixed, got %@", left]);
+    expect(error == nil && [shownOutcome isEqualToString:@"press ⌘V"], [NSString stringWithFormat:@"asks to paste, showed %@", shownOutcome]);
+    [clipboard releaseGlobally];
+}
+
+static void expectACopiedSlackMessageToKeepItsMention(void) {
+    installProofdRunning(@"sed s/helo/hello/");
+    NSPasteboard *clipboard = clipboardWith(slackCopy(kMessageToAnn));
+    proofreadClipboard(clipboard);
+    NSString *texty = decodedChromiumCustomData([clipboard dataForType:kChromiumCustomDataType])[@"slack/texty"];
+    expect([texty containsString:@"hello "] && [texty containsString:@"slackmention"], [NSString stringWithFormat:@"Slack's copy is fixed, got %@", texty]);
+    expect([[clipboard stringForType:NSPasteboardTypeString] isEqualToString:@"hello @Ann"], @"the plain copy is fixed");
+    expect([clipboard dataForType:@"com.example.old-copy"] == nil, @"no copy keeps the old text");
+    expect([shownOutcome isEqualToString:@"press ⌘V"], [NSString stringWithFormat:@"asks to paste into Slack, showed %@", shownOutcome]);
+    [clipboard releaseGlobally];
+
+    installProofdRunning(@"sed s/@Ann/@Bob/");
+    expectClipboardKept(slackCopy(kMessageToAnn), @"Unexpected reply");
+    expectClipboardKept(slackCopy(@"[{\"insert\":3}]"), @"Unsupported format");
+}
+
+static void expectTheClipboardToBeKeptWithoutAFix(void) {
+    installProofdRunning(@"cat");
+    expectClipboardKept(@{NSPasteboardTypeString: @"nothing to fix"}, @"no changes");
+    installProofdRunning(@"cat >/dev/null; exit 86");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo there"}, @"Provider error");
+}
+
+static void expectUnsuitableCopiesToStayOnTheMac(void) {
+    NSString *sent = [bundledProofdPath() stringByAppendingString:@".sent"];
+    installProofdRunning([NSString stringWithFormat:@"touch '%@'; sed s/helo/hello/", sent]);
+    expectClipboardKept(@{}, @"No text copied");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo.txt", NSPasteboardTypeFileURL: @"file:///helo.txt"}, @"No text copied");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", @"org.nspasteboard.ConcealedType": @""}, @"Contains a password");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"<b>helo</b>"}, @"Unsupported format");
+    for (NSPasteboardType rich in @[NSPasteboardTypeRTF, NSPasteboardTypeRTFD]) {
+        expectClipboardKept(@{NSPasteboardTypeString: @"helo", rich: @"{\\rtf1 helo}"}, @"Unsupported format");
+    }
+    NSPasteboard *unreadable = clipboardWith(@{});
+    [unreadable declareTypes:@[NSPasteboardTypeString] owner:nil];
+    proofreadClipboard(unreadable);
+    expect([shownOutcome isEqualToString:@"Can't read clipboard"], [NSString stringWithFormat:@"a denied read shows %@", shownOutcome]);
+    [unreadable releaseGlobally];
+    NSData *privateFormat = encodedChromiumCustomData(@{@"other/app": @"helo"});
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", kChromiumCustomDataType: privateFormat}, @"Unsupported format");
+    expectClipboardKept(@{NSPasteboardTypeString: [NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter]},
+                        @"Contains an image or emoji");
+    expect(![[NSFileManager defaultManager] fileExistsAtPath:sent], @"proofd never got the text");
+}
+
+static void expectANewerCopyToWin(void) {
+    installProofdRunning(@"sleep 0.6; sed s/helo/hello/");
+    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeString: @"helo there"});
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 5), dispatch_get_main_queue(), ^{
+        [clipboard clearContents];
+        [clipboard setString:@"copied since" forType:NSPasteboardTypeString];
+    });
+    proofreadClipboard(clipboard);
+    NSString *left = [clipboard stringForType:NSPasteboardTypeString];
+    expect([left isEqualToString:@"copied since"], [NSString stringWithFormat:@"a newer copy stays, got %@", left]);
+    expect([shownOutcome isEqualToString:@"Clipboard changed"], [NSString stringWithFormat:@"a newer copy shows %@", shownOutcome]);
+    [clipboard releaseGlobally];
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         BOOL onlyTimeouts = argc == 3 && strcmp(argv[2], "--timeouts") == 0;
@@ -166,12 +278,17 @@ int main(int argc, const char *argv[]) {
             expectOutputThatNeverEndsIsAFailure();
             return failures == 0 ? 0 : 1;
         }
-        expectServiceAnswersTheMenuItemOf(@(argv[1]));
+        expectServiceAnswersTheMenuItemsOf(@(argv[1]));
         expectAFixIsPasted();
         expectRichTextKeepsItsBoldAndLink();
         expectTextWithNothingToFixIsKept();
         expectAnAttachmentIsKept();
         expectAFailureIsLogged();
+        expectCopiedTextToBeFixedOnTheClipboard();
+        expectACopiedSlackMessageToKeepItsMention();
+        expectTheClipboardToBeKeptWithoutAFix();
+        expectUnsuitableCopiesToStayOnTheMac();
+        expectANewerCopyToWin();
         expectAMissingProofdIsAFailure();
         return failures == 0 ? 0 : 1;
     }

@@ -1,14 +1,18 @@
 #import "ProofreadService.h"
 #import "BusyIndicator.h"
+#import "ChromiumCustomData.h"
 #import "PillReason.h"
 #import "ProofdProcess.h"
 #import "Restyle.h"
 #import "Selection.h"
 #import "ServiceLog.h"
+#import "SlackMessage.h"
 
 static const NSTimeInterval kDefaultServicesTimeout = 30;
 static const NSTimeInterval kServicesTimeoutMargin = 1;
-static NSString *const kAttachmentPillReason = @"Contains an attachment";
+static NSString *const kAttachmentPillReason = @"Contains an image or emoji";
+// The convention password managers follow: https://nspasteboard.org
+static NSPasteboardType const kConcealedType = @"org.nspasteboard.ConcealedType";
 
 static NSTimeInterval servicesTimeoutFromInfoPlist(void) {
     NSArray *services = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSServices"];
@@ -119,7 +123,38 @@ static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *
     if (error) *error = reason;
 }
 
-@implementation ProofreadService
+static BOOL holdsFormattingItCannotKeep(NSPasteboard *clipboard) {
+    return [clipboard availableTypeFromArray:@[NSPasteboardTypeHTML, NSPasteboardTypeRTF, NSPasteboardTypeRTFD, kChromiumCustomDataType]] != nil;
+}
+
+static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
+    if ([clipboard.types containsObject:kConcealedType]) {
+        return [ProofreadFailure failureWithPillReason:@"Contains a password"
+                                          serviceError:@"The clipboard holds text its app marked as secret"];
+    }
+    if ([clipboard.types containsObject:NSPasteboardTypeFileURL]) {
+        return [ProofreadFailure failureWithPillReason:@"No text copied" serviceError:@"The clipboard holds a file"];
+    }
+    // macOS 15.4 and later can let an app see what types were copied but not read them.
+    if ([clipboard.types containsObject:NSPasteboardTypeString] && ![clipboard dataForType:NSPasteboardTypeString]) {
+        return [ProofreadFailure failureWithPillReason:@"Can't read clipboard" serviceError:@"macOS denied access to the clipboard"];
+    }
+    return nil;
+}
+
+@implementation ProofreadService {
+    NSPasteboard *_clipboard;
+}
+
+- (instancetype)init {
+    return [self initWithClipboard:[NSPasteboard generalPasteboard]];
+}
+
+- (instancetype)initWithClipboard:(NSPasteboard *)clipboard {
+    if (!(self = [super init])) return nil;
+    _clipboard = clipboard;
+    return self;
+}
 
 - (void)proofreadService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
     Selection *selection = selectionOnPasteboard(pasteboard);
@@ -150,6 +185,62 @@ static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *
     [busyIndicator finishWithSuccess];
 
     writeRevision(pasteboard, revised, selection.styledText);
+}
+
+- (void)proofreadClipboardService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
+    CursorBusyIndicator *busyIndicator = [[CursorBusyIndicator alloc] init];
+    ProofreadFailure *failure = nil;
+    if ([self fixClipboardOrFail:&failure]) {
+        [busyIndicator finishWithPasteReminder];
+        return;
+    }
+    if (failure) [busyIndicator finishWithFailure:failure.pillReason];
+    else [busyIndicator finishWithNoChanges];
+    if (error) *error = failure ? failure.serviceError : @"Nothing to fix";
+}
+
+- (BOOL)fixClipboardOrFail:(ProofreadFailure **)failure {
+    NSInteger copied = _clipboard.changeCount;
+    if ((*failure = refusalToRead(_clipboard))) return NO;
+
+    SlackMessage *message = [SlackMessage messageOnPasteboard:_clipboard];
+    if (!message && holdsFormattingItCannotKeep(_clipboard)) {
+        serviceLog(@"Unsupported clipboard format: %@", [_clipboard.types componentsJoinedByString:@", "]);
+        *failure = [ProofreadFailure failureWithPillReason:@"Unsupported format" serviceError:@"proofd can't keep the formatting"];
+        return NO;
+    }
+    Selection *copiedText = [Selection selectionWithPlainCopy:[_clipboard stringForType:NSPasteboardTypeString] richCopy:nil];
+    if (!message && copiedText.containsAttachment) {
+        *failure = [ProofreadFailure failureWithPillReason:kAttachmentPillReason serviceError:@"The clipboard holds an image"];
+        return NO;
+    }
+    NSString *text = message ? message.text : copiedText.text;
+    if (text.length == 0) {
+        *failure = [ProofreadFailure failureWithPillReason:@"No text copied" serviceError:@"No text to proofread"];
+        return NO;
+    }
+
+    NSString *revised = revisedByBundledProofd(text, failure);
+    if (!revised || [revised isEqualToString:text]) return NO;
+    NSDictionary<NSPasteboardType, NSData *> *messageData = [message pasteboardDataRevisedTo:revised];
+    if (message && !messageData) {
+        serviceLog(@"The reply changed a link, a mention, an emoji, or code");
+        *failure = [ProofreadFailure failureWithPillReason:@"Unexpected reply" serviceError:@"The reply changed more than text"];
+        return NO;
+    }
+    if (_clipboard.changeCount != copied) {
+        *failure = [ProofreadFailure failureWithPillReason:@"Clipboard changed" serviceError:@"Something else was copied"];
+        return NO;
+    }
+    if (messageData) {
+        [_clipboard clearContents];
+        [messageData enumerateKeysAndObjectsUsingBlock:^(NSPasteboardType type, NSData *data, BOOL *stop) {
+            [self->_clipboard setData:data forType:type];
+        }];
+    } else {
+        writeRevision(_clipboard, revised, nil);
+    }
+    return YES;
 }
 
 @end

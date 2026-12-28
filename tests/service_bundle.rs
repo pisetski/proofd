@@ -42,14 +42,17 @@ fn string<'a>(dict: &'a Dictionary, key: &str) -> &'a str {
         .unwrap_or_else(|| panic!("missing string key {key}"))
 }
 
+fn services() -> Vec<Dictionary> {
+    let info = info_plist();
+    let services = info.get("NSServices").and_then(Value::as_array).unwrap();
+    services
+        .iter()
+        .map(|service| service.as_dictionary().unwrap().clone())
+        .collect()
+}
+
 fn proofread_service() -> Dictionary {
-    info_plist()
-        .get("NSServices")
-        .and_then(Value::as_array)
-        .and_then(|services| services.first())
-        .and_then(Value::as_dictionary)
-        .cloned()
-        .expect("a service in NSServices")
+    services().remove(0)
 }
 
 #[test]
@@ -123,12 +126,17 @@ fn service_sends_and_returns_plain_and_rich_text() {
 }
 
 #[test]
-fn installer_turns_on_the_service_by_the_name_macos_gives_it() {
-    let service = proofread_service();
-    let menu_item = service
-        .get("NSMenuItem")
-        .and_then(Value::as_dictionary)
-        .expect("NSMenuItem");
+fn the_clipboard_service_works_without_a_selection() {
+    let service = services().remove(1);
+
+    assert!(!service.contains_key("NSSendTypes"));
+    assert!(!service.contains_key("NSReturnTypes"));
+    assert!(service.contains_key("NSRequiredContext"));
+    assert_eq!(service["NSPortName"], proofread_service()["NSPortName"]);
+}
+
+#[test]
+fn installer_turns_on_the_services_by_the_names_macos_gives_them() {
     let installer = std::fs::read_to_string(repo_file("contrib/install.sh")).unwrap();
     let definitions = installer
         .trim_end()
@@ -137,18 +145,25 @@ fn installer_turns_on_the_service_by_the_name_macos_gives_it() {
 
     let out = Command::new("bash")
         .arg("-c")
-        .arg(format!("{definitions}\nprintf %s \"$SERVICE\""))
+        .arg(format!(
+            "{definitions}\nprintf '%s\\n' \"$SELECTION_SERVICE\" \"$CLIPBOARD_SERVICE\""
+        ))
         .output()
         .unwrap();
 
     assert_succeeded(&out);
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!(
-            "{} - {} - {}",
-            string(&info_plist(), "CFBundleIdentifier"),
-            string(menu_item, "default"),
-            string(&service, "NSMessage"),
-        )
-    );
+    let bundle = info_plist();
+    let names: String = services()
+        .iter()
+        .map(|service| {
+            let menu_item = service["NSMenuItem"].as_dictionary().unwrap();
+            format!(
+                "{} - {} - {}\n",
+                string(&bundle, "CFBundleIdentifier"),
+                string(menu_item, "default"),
+                string(service, "NSMessage"),
+            )
+        })
+        .collect();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), names);
 }

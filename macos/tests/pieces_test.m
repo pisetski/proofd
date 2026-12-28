@@ -1,0 +1,53 @@
+#import "../Pieces.h"
+#import "Expect.h"
+
+static Piece *editable(NSString *text) {
+    return [Piece editable:text origin:nil];
+}
+
+static Piece *locked(NSString *text) {
+    return [Piece locked:text origin:nil];
+}
+
+static NSString *joined(NSArray<NSString *> *texts) {
+    return texts ? [texts componentsJoinedByString:@"|"] : @"refused";
+}
+
+static void expectRevision(NSArray<Piece *> *pieces, NSString *revised, NSString *expected) {
+    NSArray<Piece *> *surrounded = withEditablePiecesAroundLockedOnes(pieces);
+    NSString *got = joined(textsOfPiecesRevisedTo(surrounded, revised));
+    expect([got isEqualToString:expected],
+           [NSString stringWithFormat:@"\"%@\" revised to \"%@\": got %@, expected %@", textOfPieces(surrounded), revised, got, expected]);
+}
+
+static void expectFixesToLandInTheirOwnPiece(void) {
+    NSArray *message = @[editable(@"As me anything "), locked(@"@Pavel"), editable(@", helo word "), locked(@"a.com/teh"), editable(@". ok")];
+    expectRevision(message, @"Ask me anything @Pavel, hello world a.com/teh. OK", @"Ask me anything |@Pavel|, hello world |a.com/teh|. OK");
+    expectRevision(@[editable(@"helo "), editable(@"wrld")], @"hello world", @"hello |world");
+    expectRevision(@[editable(@"so so "), editable(@"good")], @"so good", @"so |good");
+}
+
+static void expectTextAddedBesideALockedPieceToStayOutOfIt(void) {
+    expectRevision(@[locked(@"@Pavel"), editable(@" whats up")], @"@Pavel, what's up", @"|@Pavel|, what's up");
+    expectRevision(@[editable(@"thanks "), locked(@"@Pavel")], @"thanks @Pavel.", @"thanks |@Pavel|.");
+    expectRevision(@[locked(@"@Ann"), locked(@"@Pavel")], @"@Ann, @Pavel", @"|@Ann|, |@Pavel|");
+    expectRevision(@[locked(@":wave:"), editable(@" all")], @"Hi :wave: all", @"Hi |:wave:| all");
+    expectRevision(@[locked(@"@Ann"), editable(@" can you chek")], @"Hi @Ann, can you check", @"Hi |@Ann|, can you check");
+}
+
+static void expectARevisionThatChangesALockedPieceToBeRefused(void) {
+    NSArray *message = @[editable(@"see "), locked(@"teh docs"), editable(@" plese")];
+    expectRevision(message, @"see the docs please", @"refused");
+    expectRevision(message, @"see please", @"refused");
+    expectRevision(message, @"see teh, docs please", @"refused");
+    expectRevision(@[locked(@"@Ann"), editable(@" and "), locked(@"@Pavel")], @"@Pavel and @Ann", @"refused");
+}
+
+int main(void) {
+    @autoreleasepool {
+        expectFixesToLandInTheirOwnPiece();
+        expectTextAddedBesideALockedPieceToStayOutOfIt();
+        expectARevisionThatChangesALockedPieceToBeRefused();
+        return failures == 0 ? 0 : 1;
+    }
+}

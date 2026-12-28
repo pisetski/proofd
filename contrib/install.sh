@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs proofd.app to ~/Applications, links its proofd CLI into ~/.local/bin and
-# turns on the "Proofread Selection" service. Asks which model to use unless there is
+# turns on its services in the Services menu. Asks which model to use unless there is
 # a config already. Safe to re-run to update.
 # Downloads the latest release, or builds this checkout when given --from-source.
 set -euo pipefail
@@ -8,7 +8,8 @@ set -euo pipefail
 APP_PATH="$HOME/Applications/proofd.app"
 CLI_LINK="$HOME/.local/bin/proofd"
 RELEASE_URL="https://github.com/pisetski/proofd/releases/latest/download/proofd-$(uname -m).tar.gz"
-SERVICE="io.github.pisetski.proofd - Proofread Selection - proofreadService"
+SELECTION_SERVICE="io.github.pisetski.proofd - Proofread Selection - proofreadService"
+CLIPBOARD_SERVICE="io.github.pisetski.proofd - Proofread Clipboard - proofreadClipboardService"
 CONFIG_PATH="$HOME/.config/proofd/config.toml"
 LOCAL_SERVER="http://localhost:9931/v1"
 LOCAL_MODEL="unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
@@ -35,15 +36,15 @@ download_app() {
 }
 
 service_has_settings() {
-    [[ "$(defaults read pbs NSServicesStatus 2>/dev/null)" == *"\"$SERVICE\""* ]]
+    [[ "$(defaults read pbs NSServicesStatus 2>/dev/null)" == *"\"$1\""* ]]
 }
 
 # System Settings keeps the same entry. macOS ignores it unless the switches are booleans or numbers.
 turn_on_service() {
-    defaults write pbs NSServicesStatus -dict-add "$SERVICE" '<dict>
+    defaults write pbs NSServicesStatus -dict-add "$1" '<dict>
         <key>enabled_context_menu</key><true/>
         <key>enabled_services_menu</key><true/>
-        <key>key_equivalent</key><string>^$,</string>
+        <key>key_equivalent</key><string>'"$2"'</string>
         <key>presentation_modes</key><dict>
             <key>ContextMenu</key><true/>
             <key>ServicesMenu</key><true/>
@@ -177,20 +178,30 @@ main() {
     [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] ||
         echo "Add ~/.local/bin to your PATH to run proofd in the terminal."
 
-    local had_service_settings=true
-    if ! service_has_settings; then
-        had_service_settings=false
-        turn_on_service
+    local had_selection_settings=true had_clipboard_settings=true
+    if ! service_has_settings "$SELECTION_SERVICE"; then
+        had_selection_settings=false
+        turn_on_service "$SELECTION_SERVICE" '^$,'
+    fi
+    if ! service_has_settings "$CLIPBOARD_SERVICE"; then
+        had_clipboard_settings=false
+        turn_on_service "$CLIPBOARD_SERVICE" '^$.'
     fi
 
     set_up_model
 
     echo
-    if "$had_service_settings"; then
+    if "$had_selection_settings"; then
         echo "Kept your settings for the Proofread Selection service."
     else
-        echo "To proofread, select text and press Control-Shift-Comma. Restart open apps first."
+        echo "To proofread, select text and press Control-Shift-Comma."
         echo "To change the shortcut, go to System Settings > Keyboard > Keyboard Shortcuts > Services > Text."
+    fi
+    if ! "$had_clipboard_settings"; then
+        echo "To keep links and emoji in Slack, copy the message, press Control-Shift-Period, and paste."
+    fi
+    if ! "$had_selection_settings" || ! "$had_clipboard_settings"; then
+        echo "Restart open apps first."
     fi
 }
 

@@ -14,7 +14,7 @@ more accurate, faster, or work in more apps fit well. These don't:
 
 - translating, rewriting, or changing the tone
 - telemetry
-- anything that needs the clipboard or Accessibility permission
+- anything that needs Accessibility permission
 
 ## Build and test
 

@@ -16,6 +16,7 @@ static const NSTimeInterval kCrossfade = 0.12;
 static const NSTimeInterval kFadeOut = 0.25;
 static const NSTimeInterval kSuccessHold = 0.8;
 static const NSTimeInterval kNoChangesHold = 1.5;
+static const NSTimeInterval kPasteReminderHold = 2.5;
 static const NSTimeInterval kFailureHold = 2.5;
 
 static BOOL glassAvailable(void) {
@@ -223,6 +224,10 @@ static __weak CursorBusyIndicator *visibleIndicator;
 
 - (void)finishWithSuccess {
     [self showOutcome:makeOutcomeSymbol(YES) reason:nil holdFor:kSuccessHold];
+}
+
+- (void)finishWithPasteReminder {
+    [self showOutcome:makeOutcomeSymbol(YES) reason:makeReasonLabel(@"Press ⌘V") holdFor:kPasteReminderHold];
 }
 
 - (void)finishWithNoChanges {

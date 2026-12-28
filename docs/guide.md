@@ -4,6 +4,7 @@
 - [Change the model](#change-the-model)
 - [Change the settings](#change-the-settings)
 - [Change the prompt](#change-the-prompt)
+- [Proofread the clipboard](#proofread-the-clipboard)
 - [Troubleshooting](#troubleshooting)
 - [How it works](#how-it-works)
 - [Uninstall](#uninstall)
@@ -134,20 +135,40 @@ Copy [`prompts/proofread.md`](../prompts/proofread.md) to
 The prompt can change what counts as an error, but not turn proofd into a translator or
 rewriter: [the reply check](#how-it-checks-a-reply) still applies.
 
+## Proofread the clipboard
+
+Slack gives the Services menu only plain text, so **Proofread Selection** loses links,
+mentions, and emoji there. **Proofread Clipboard** keeps them:
+
+1. Select the message and press <kbd>Command</kbd> <kbd>C</kbd>.
+2. Press <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>.</kbd>, or choose **Services ›
+   Proofread Clipboard** in the app's menu.
+3. When the badge says **Press ⌘V**, press <kbd>Command</kbd> <kbd>V</kbd>.
+
+proofd corrects the text and leaves links, mentions, emoji, and code as they are. If it
+can't, it leaves the clipboard alone.
+
+It works with Slack messages and plain text. For apps like Notes and Mail, use **Proofread
+Selection**, which keeps their formatting. proofd won't read a password that a password
+manager marked as one.
+
 ## Troubleshooting
 
 When something fails, the badge shows a short reason. The details are in
 `~/Library/Logs/proofd-service.log`.
 
-| Badge                | What to try                                                   |
-| -------------------- | ------------------------------------------------------------- |
-| Check proofd config  | Check the log for the setting to fix.                         |
-| Can't reach provider | Start the local server, or check `base_url` in the config.    |
-| Can't start provider | Set `provider_bin` in the config to the full path of the CLI. |
-| Provider error       | Check the log, e.g. for an expired login or wrong `base_url`. |
-| Timed out            | Select less text, or use a faster model.                      |
-| Unexpected reply     | Try again. The model's reply wasn't a revision of your text.  |
-| Reply altered code   | Select the text around the code or address the model changed. |
+| Badge                | What to try                                                                |
+| -------------------- | -------------------------------------------------------------------------- |
+| Check proofd config  | Check the log for the setting to fix.                                      |
+| Can't reach provider | Start the local server, or check `base_url` in the config.                 |
+| Can't start provider | Set `provider_bin` in the config to the full path of the CLI.              |
+| Provider error       | Check the log, e.g. for an expired login or wrong `base_url`.              |
+| Timed out            | Select less text, or use a faster model.                                   |
+| Unsupported format   | Use **Proofread Selection**. The app copies in a format proofd can't edit. |
+| Can't read clipboard | Allow proofd to read the clipboard in System Settings › Privacy & Security. |
+| Clipboard changed    | Copy the text again. Something else was copied while proofd ran.           |
+| Unexpected reply     | Try again. The model's reply wasn't a revision of your text.               |
+| Reply altered code   | Select the text around the code or address the model changed.              |
 
 **macOS blocks the app.** It isn't notarized, so macOS blocks a copy downloaded in
 a browser. Use the installer instead.
@@ -159,8 +180,8 @@ the name macOS gives the system font as it passes text between apps.
 
 proofd is two programs in one app:
 
-- **The host**, in Objective-C, handles the Services request. It reads the selection,
-  shows the badge, and restores the formatting.
+- **The host**, in Objective-C, handles the Services request. It reads the selection or
+  the clipboard, shows the badge, and restores the formatting.
 - **The `proofd` command**, in Rust, takes plain text, asks the model, and checks the
   reply. It's the same command you can run in the terminal.
 

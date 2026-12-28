@@ -65,12 +65,33 @@ fn selection_leaves_out_what_the_app_added() {
     compile_and_run_objc_test(&["Selection.m"], "selection_test");
 }
 
-const SERVICE_SOURCES: [&str; 5] = [
+#[test]
+fn a_revision_is_split_back_into_the_pieces_of_the_message() {
+    compile_and_run_objc_test(&["Pieces.m", "Restyle.m"], "pieces_test");
+}
+
+#[test]
+fn a_slack_message_keeps_what_is_not_text() {
+    compile_and_run_objc_test(
+        &[
+            "ChromiumCustomData.m",
+            "Pieces.m",
+            "Restyle.m",
+            "SlackMessage.m",
+        ],
+        "slack_message_test",
+    );
+}
+
+const SERVICE_SOURCES: [&str; 8] = [
+    "ChromiumCustomData.m",
+    "Pieces.m",
     "PillReason.m",
     "ProofdProcess.m",
     "ProofreadService.m",
     "Restyle.m",
     "Selection.m",
+    "SlackMessage.m",
 ];
 
 #[test]
@@ -90,18 +111,8 @@ fn service_stops_waiting_before_the_app_does() {
 
 #[test]
 fn the_host_registers_the_service_under_the_port_in_its_info_plist() {
-    compile_and_run_objc_test(
-        &[
-            "BusyIndicator.m",
-            "PillReason.m",
-            "ProofdProcess.m",
-            "ProofreadService.m",
-            "Restyle.m",
-            "Selection.m",
-            "ServiceLog.m",
-        ],
-        "service_host_test",
-    );
+    let sources = [&SERVICE_SOURCES[..], &["BusyIndicator.m", "ServiceLog.m"]].concat();
+    compile_and_run_objc_test(&sources, "service_host_test");
 }
 
 #[test]

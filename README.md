@@ -43,7 +43,10 @@ Always read the result. A model can miss an error or change the meaning, and pro
 can't catch a small change, like a dropped "not". In most apps, <kbd>Command</kbd>
 <kbd>Z</kbd> undoes it.
 
-To change the shortcut, go to **System Settings › Keyboard › Keyboard Shortcuts ›
+In Slack, that loses links, mentions, and emoji. To keep them, copy the message, press
+<kbd>Control</kbd> <kbd>Shift</kbd> <kbd>.</kbd>, and paste when the badge says so.
+
+To change the shortcuts, go to **System Settings › Keyboard › Keyboard Shortcuts ›
 Services › Text**.
 
 proofd works in the terminal, too:
@@ -74,8 +77,8 @@ account. It never signs in for you, and the provider's terms and usage limits ap
 
 - Your text goes only to the model you choose. proofd never switches to a cloud model
   by itself.
-- It has no telemetry, never touches your clipboard, and needs no Accessibility
-  permission.
+- It has no telemetry and needs no Accessibility permission. It reads your clipboard only
+  when you choose **Proofread Clipboard**.
 - It keeps no history, only a log of errors. An error from the model's provider can quote
   your text.
 - LM Studio, if you use it, can save your text in its own logs.
@@ -85,7 +88,8 @@ account. It never signs in for you, and the provider's terms and usage limits ap
 
 - proofd works only in apps that support the macOS Services menu.
 - Chrome, Edge, Slack, Teams, and other Chromium-based apps share only plain text, and
-  so does Firefox. Links and mixed styles are lost there.
+  so does Firefox. Links and mixed styles are lost there, except in Slack with
+  [Proofread Clipboard](docs/guide.md#proofread-the-clipboard).
 - A selection can have up to 4,000 characters. Qwen3 4B needs about 21 seconds for that on
   an M1 Pro, and proofd stops at 25. On a slower Mac, select less. With a faster model, you
   can [raise the limit](docs/guide.md#change-the-settings).
