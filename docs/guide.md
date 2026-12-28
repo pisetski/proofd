@@ -186,7 +186,7 @@ always be up to 8 characters shorter.
 The limits come from a few dozen examples, not a large dataset.
 
 The check for code and addresses covers common Markdown, not every case. For example, it
-skips blocks fenced with `~~~`.
+skips blocks fenced with `~~~` that don't name a language.
 
 ## Uninstall
 
