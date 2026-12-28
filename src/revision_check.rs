@@ -8,7 +8,7 @@ const ZERO_WIDTH: [char; 2] = ['\u{200b}', '\u{feff}'];
 
 pub fn looks_like_revision_of(selection: &str, revision: &str) -> bool {
     if !has_the_layout_of(selection, revision)
-        || numbers(selection) != numbers(revision)
+        || !keeps_every_number(selection, revision)
         || drops_a_line_of(selection, revision)
     {
         return false;
@@ -33,20 +33,52 @@ fn lowercase(text: &[char]) -> Vec<char> {
     text.iter().flat_map(|c| c.to_lowercase()).collect()
 }
 
-// "1,500" is "1500", but "3,50" is not "350".
-fn numbers(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_numeric() && c != ',')
-        .flat_map(|run| {
-            let parts: Vec<&str> = run.split(',').filter(|part| !part.is_empty()).collect();
-            let commas_group_thousands = parts.iter().skip(1).all(|part| part.len() == 3);
-            if commas_group_thousands {
-                vec![parts.concat()]
-            } else {
-                parts.into_iter().map(String::from).collect()
-            }
+struct Number<'a> {
+    digits: String,
+    text_before: &'a str,
+}
+
+fn keeps_every_number(selection: &str, revision: &str) -> bool {
+    let (numbers, revised) = (numbers(selection), numbers(revision));
+    numbers.len() == revised.len()
+        && numbers.iter().zip(&revised).all(|(a, b)| {
+            let swaps_decimal_mark =
+                matches!((a.text_before, b.text_before), (".", ",") | (",", "."));
+            a.digits == b.digits && !swaps_decimal_mark
         })
-        .filter(|number| !number.is_empty())
+}
+
+fn numbers(text: &str) -> Vec<Number<'_>> {
+    let is_commas = |text: &str| !text.is_empty() && text.chars().all(|c| c == ',');
+    let mut joined_by_commas: Vec<Vec<Number>> = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(char::is_numeric) {
+        let (text_before, from_number) = rest.split_at(start);
+        let end = from_number.find(|c: char| !c.is_numeric());
+        let (digits, after) = from_number.split_at(end.unwrap_or(from_number.len()));
+        let number = Number {
+            digits: digits.to_string(),
+            text_before,
+        };
+        match joined_by_commas.last_mut() {
+            Some(group) if is_commas(text_before) => group.push(number),
+            _ => joined_by_commas.push(vec![number]),
+        }
+        rest = after;
+    }
+    joined_by_commas
+        .into_iter()
+        .flat_map(without_thousands_commas)
         .collect()
+}
+
+// "1,500" is "1500", but "3,50" is not "350".
+fn without_thousands_commas(mut group: Vec<Number<'_>>) -> Vec<Number<'_>> {
+    if group.iter().skip(1).all(|number| number.digits.len() == 3) {
+        let thousands: String = group.drain(1..).map(|number| number.digits).collect();
+        group[0].digits.push_str(&thousands);
+    }
+    group
 }
 
 fn chars_with_single_spaces(text: &str) -> Vec<char> {
@@ -316,6 +348,78 @@ mod tests {
             ("Rooms 101, 102", "Rooms 101102"),
         ] {
             assert!(!looks_like_revision_of(selection, changed), "{changed}");
+        }
+    }
+
+    #[test]
+    fn a_reply_that_swaps_a_decimal_point_and_comma_is_not_a_revision() {
+        for (selection, changed) in [
+            ("The dose are 1.5 mg", "The dose is 1,5 mg"),
+            ("Es kostet 3,50 Euro", "Es kostet 3.50 Euro"),
+            ("It were 1,500.50 in all", "It was 1,500,50 in all"),
+            ("From 2 to 1.5 mg dayly", "From 2 to 1,5 mg daily"),
+        ] {
+            assert!(!looks_like_revision_of(selection, changed), "{changed}");
+        }
+    }
+
+    #[test]
+    fn punctuation_between_numbers_can_be_corrected() {
+        for (selection, revision) in [
+            (
+                "I has read chapters 1,2,3",
+                "I have read chapters 1, 2, and 3.",
+            ),
+            ("Pages 3,4 is missing", "Pages 3 and 4 are missing."),
+            ("Meet at 5,30 tomorow", "Meet at 5:30 tomorrow"),
+            ("Due 3.5.2026 at teh latest", "Due 3/5/2026 at the latest"),
+            (
+                "Shipped in 2020.2021 was slow",
+                "Shipped in 2020, 2021 was slow",
+            ),
+            ("It cost 1,,500 yesterdy", "It cost 1,500 yesterday"),
+            ("The dose is 1..5 mg dayly", "The dose is 1.5 mg daily"),
+            ("Due 3-5-2026 at teh latest", "Due 3.5.2026 at the latest"),
+            ("Call 555.123.4567 tomorow", "Call 555-123-4567 tomorrow"),
+            ("Meet at 5 30 tomorow", "Meet at 5.30 tomorrow"),
+            ("Pages 3,4 is missing", "Pages 3-4 are missing"),
+        ] {
+            assert!(looks_like_revision_of(selection, revision), "{revision}");
+        }
+    }
+
+    #[test]
+    fn a_dash_before_a_number_can_be_corrected() {
+        for (selection, revision) in [
+            ("-2 eggs\n-3 aples", "- 2 eggs\n- 3 apples"),
+            ("Teh COVID -19 rules", "The COVID-19 rules"),
+            ("Teh COVID 19 rules", "The COVID-19 rules"),
+            ("See pages 3 -5 agian", "See pages 3-5 again"),
+            ("Open 10-12 dayly", "Open 10\u{2013}12 daily"),
+            ("Open 10-12 dayly", "Open 10 to 12 daily"),
+            ("It was -5 yesterdy", "It was \u{2212}5 yesterday"),
+            ("We came - 5 of us - late", "We came, 5 of us, late"),
+            ("We came late -5 of us", "We came late, 5 of us"),
+            ("We came late -5 of us", "We came late \u{2014} 5 of us"),
+            ("-2 eggs\n-3 aples", "\u{2022} 2 eggs\n\u{2022} 3 apples"),
+            ("We expect 10%-20% growht", "We expect 10% to 20% growth"),
+            ("It costs 10€-20€ dayly", "It costs 10€ to 20€ daily"),
+            ("Open 5 p.m.-6 p.m. dayly", "Open 5 p.m. to 6 p.m. daily"),
+            (
+                "Call (800)-555-1234 tomorow",
+                "Call (800) 555-1234 tomorrow",
+            ),
+            (
+                "We waited--5 hours--for teh bus",
+                "We waited, 5 hours, for the bus",
+            ),
+            ("See pages 3--5 agian", "See pages 3 to 5 again"),
+            ("Open 9am -5pm dayly", "Open 9am to 5pm daily"),
+            ("Costs 5 USD -10 USD dayly", "Costs 5 USD to 10 USD daily"),
+            ("We need a -5 day window", "We need a 5-day window"),
+            ("COVID -19 are bad", "COVID 19 is bad"),
+        ] {
+            assert!(looks_like_revision_of(selection, revision), "{revision}");
         }
     }
 
