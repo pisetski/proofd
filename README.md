@@ -67,6 +67,9 @@ You can [switch models](docs/guide.md#change-the-model) at any time. proofd also
 [LM Studio](docs/guide.md#lm-studio), [other local servers](docs/guide.md#another-local-model),
 and [hosted services](docs/guide.md#an-api-key) that have an OpenAI-compatible API.
 
+For Claude Code, Codex, and OpenCode, proofd runs the CLI you installed, under your own
+account. It never signs in for you, and the provider's terms and usage limits apply.
+
 ## Privacy
 
 - Your text goes only to the model you choose. proofd never switches to a cloud model
