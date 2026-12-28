@@ -71,6 +71,7 @@ Suggestions that give none, and flags outside the listed errors, count as other 
 **Settings.** Same as in the [sentence benchmark](results.md#method).
 
 **Limitations.** These are results from one run on ${new Date().toISOString().slice(0, 10)}, and model replies vary.
+Only English was measured.
 The set is small, so a one-error difference isn't meaningful.
 The texts were written by an LLM, which may favor tools that use one.
 

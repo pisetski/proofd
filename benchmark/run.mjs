@@ -105,6 +105,7 @@ Later, a prompt line that keeps slang was chosen from five wordings by comparing
 The default local model also moved from LM Studio's MLX build to llama.cpp's GGUF build.
 
 **Limitations.** These are results from one run on ${new Date().toISOString().slice(0, 10)}, and model replies vary.
+Only English was measured.
 The set is small and written by an LLM, which may favor tools that use one.
 
 ## Reproduction
