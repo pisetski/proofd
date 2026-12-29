@@ -4,14 +4,20 @@ static const NSTimeInterval kLongestPause = 0.5;
 // The count rises before an app has written everything, and can rise more than once for a single copy.
 static const NSTimeInterval kLongestSingleCopy = 0.075;
 
+typedef struct {
+    NSTimeInterval time;
+    uint32_t presses;
+    uint32_t releasesBefore;
+} Copy;
+
 @implementation DoubleCopy {
     NSInteger _changeCount;
-    NSTimeInterval _firstCopy;
+    Copy _first;
+    Copy _second;
     NSTimeInterval _lastChange;
     BOOL _commandDownSince;
     BOOL _wasCopiedTwice;
-    uint32_t _pressesAtFirstCopy;
-    uint32_t _releasesBeforeFirstCopy;
+    BOOL _wasLetGoBetween;
     uint32_t _releasesAtLastLook;
 }
 
@@ -23,7 +29,7 @@ static const NSTimeInterval kLongestSingleCopy = 0.075;
 
 - (void)startOverFrom:(NSInteger)changeCount {
     _changeCount = changeCount;
-    _firstCopy = -INFINITY;
+    _first.time = -INFINITY;
     _wasCopiedTwice = NO;
 }
 
@@ -31,27 +37,42 @@ static const NSTimeInterval kLongestSingleCopy = 0.075;
                      commandDown:(BOOL)commandDown
                             keys:(KeyCounts)keys
                               at:(NSTimeInterval)time {
-    uint32_t releasesBefore = _releasesAtLastLook;
+    Copy copy = {time, keys.presses, _releasesAtLastLook};
     _releasesAtLastLook = keys.releases;
     _commandDownSince = _commandDownSince || commandDown;
-    if (changeCount == _changeCount) {
-        BOOL isCompleted = _wasCopiedTwice && time - _lastChange >= kLongestSingleCopy;
-        if (isCompleted) [self startOverFrom:changeCount];
-        return isCompleted;
+    if (changeCount != _changeCount) {
+        _changeCount = changeCount;
+        [self addCopy:copy releases:keys.releases];
+        return NO;
     }
+    if (!_wasCopiedTwice || time - _lastChange < kLongestSingleCopy) return NO;
 
-    _changeCount = changeCount;
-    _lastChange = time;
-    NSTimeInterval pause = time - _firstCopy;
-    if (_wasCopiedTwice || pause < kLongestSingleCopy) return NO;
-    BOOL wasPressedAgain = keys.presses != _pressesAtFirstCopy && keys.releases != _releasesBeforeFirstCopy;
-    _wasCopiedTwice = pause <= kLongestPause && _commandDownSince && wasPressedAgain;
-    if (_wasCopiedTwice) return NO;
-    _firstCopy = time;
-    _commandDownSince = NO;
-    _pressesAtFirstCopy = keys.presses;
-    _releasesBeforeFirstCopy = releasesBefore;
-    return NO;
+    // ⌘X can go down before the C of ⌘C is up. A key held down repeats its press, but is let go once.
+    BOOL areBothLetGo = keys.releases - _first.releasesBefore > keys.presses - _first.presses;
+    BOOL isCompleted = _wasLetGoBetween || (areBothLetGo && time - _lastChange <= kLongestPause);
+    if (isCompleted) [self startOverFrom:changeCount];
+    return isCompleted;
+}
+
+- (void)addCopy:(Copy)copy releases:(uint32_t)releases {
+    BOOL isStillBeingWritten = copy.time - _lastChange < kLongestSingleCopy;
+    _lastChange = copy.time;
+    if (_wasCopiedTwice && _wasLetGoBetween) return;
+    if (_wasCopiedTwice && isStillBeingWritten) {
+        _second = copy;
+        return;
+    }
+    if (_wasCopiedTwice) _first = _second;
+    if (copy.time - _first.time < kLongestSingleCopy) return;
+
+    _wasCopiedTwice = copy.time - _first.time <= kLongestPause && _commandDownSince && copy.presses != _first.presses;
+    _wasLetGoBetween = releases != _first.releasesBefore;
+    if (_wasCopiedTwice) {
+        _second = copy;
+    } else {
+        _first = copy;
+        _commandDownSince = NO;
+    }
 }
 
 @end
