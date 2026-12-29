@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# End-to-end smoke test for the installed "Proofread Selection" service, with plain and rich text.
+# End-to-end smoke test for the installed services: "Proofread Selection" with plain and rich
+# text, and "Proofread Clipboard", which must leave the focus where it was. The clipboard is put back.
 # Needs a logged-in GUI session, an installed app (make install) and a
 # working provider in ~/.config/proofd/config.toml, so it is not part of CI.
 
@@ -40,6 +41,7 @@ grep -q "NSMessage = \"\{0,1\}$EXPECTED_MESSAGE\"\{0,1\};" <<<"$ENTRY" ||
 pass "registered with pbs (NSMessage=$EXPECTED_MESSAGE)"
 
 clang -fobjc-arc -framework AppKit "$SCRIPT_DIR/tests/perform_service.m" -o "$TMPDIR/perform_service"
+clang -fobjc-arc -framework AppKit "$SCRIPT_DIR/tests/perform_clipboard_service.m" -o "$TMPDIR/perform_clipboard_service"
 
 touch "$SERVICE_LOG"
 LOG_OFFSET=$(($(wc -c <"$SERVICE_LOG") + 1))
@@ -74,3 +76,16 @@ if [[ $STATUS -ne 0 ]]; then
     fail "rich text was not proofread (exit $STATUS): '$OUTPUT'"
 fi
 pass "kept bold through: '$INPUT' -> '$OUTPUT'"
+
+LOG_OFFSET=$(($(wc -c <"$SERVICE_LOG") + 1))
+set +e
+OUTPUT="$("$TMPDIR/perform_clipboard_service" "$INPUT")"
+STATUS=$?
+set -e
+if [[ $STATUS -ne 0 ]]; then
+    echo "service log:" >&2
+    tail -c +"$LOG_OFFSET" "$SERVICE_LOG" >&2
+    [[ $STATUS -eq 3 ]] && fail "the app lost the focus during Proofread Clipboard, so ⌘V would miss it"
+    fail "the clipboard was not proofread (exit $STATUS): '$OUTPUT'"
+fi
+pass "proofread the clipboard and kept the focus: '$INPUT' -> '$OUTPUT'"
