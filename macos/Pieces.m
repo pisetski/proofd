@@ -27,12 +27,17 @@ NSString *textOfPieces(NSArray<Piece *> *pieces) {
     return [[pieces valueForKey:@"text"] componentsJoinedByString:@""];
 }
 
+// Models drop repeated spaces. The original text is written back, so that changes nothing.
+static NSString *withSingleSpaces(NSString *text) {
+    return [text stringByReplacingOccurrencesOfString:@" {2,}" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, text.length)];
+}
+
 NSArray<Piece *> *withEditablePiecesAroundLockedOnes(NSArray<Piece *> *pieces) {
     NSMutableArray<Piece *> *surrounded = [NSMutableArray array];
     for (Piece *piece in pieces) {
         BOOL followsEditable = surrounded.count > 0 && !surrounded.lastObject.locked;
         if (piece.locked && !followsEditable) [surrounded addObject:[Piece editable:@"" origin:nil]];
-        [surrounded addObject:piece];
+        [surrounded addObject:piece.locked ? [Piece locked:withSingleSpaces(piece.text) origin:piece.origin] : piece];
     }
     if (surrounded.lastObject.locked) [surrounded addObject:[Piece editable:@"" origin:nil]];
     return surrounded;
@@ -80,8 +85,7 @@ static BOOL putsASpaceBack(NSArray<Piece *> *pieces, NSUInteger index, NSArray<N
 }
 
 // The alignment counts text added beside a locked piece as part of that piece.
-NSArray<NSString *> *textsOfPiecesRevisedTo(NSArray<Piece *> *pieces, NSString *revised) {
-    if (textOfPieces(pieces).length == 0) return nil;
+static NSArray<NSString *> *textsByAlignment(NSArray<Piece *> *pieces, NSString *revised) {
     NSArray<NSMutableString *> *texts = splitByAlignment(pieces, revised);
     NSMutableIndexSet *withoutEdgeSpaces = [NSMutableIndexSet indexSet];
     for (NSUInteger i = 0; i < pieces.count; i++) {
@@ -102,4 +106,44 @@ NSArray<NSString *> *textsOfPiecesRevisedTo(NSArray<Piece *> *pieces, NSString *
         return putsASpaceBack(pieces, i, texts);
     }];
     return spoiled == NSNotFound ? texts : nil;
+}
+
+static NSArray<NSNumber *> *placesOf(NSString *text, NSString *whole) {
+    NSMutableArray<NSNumber *> *places = [NSMutableArray array];
+    for (NSRange rest = NSMakeRange(0, whole.length), found; rest.length > 0; rest = NSMakeRange(NSMaxRange(found), whole.length - NSMaxRange(found))) {
+        found = [whole rangeOfString:text options:NSLiteralSearch range:rest];
+        if (found.location == NSNotFound) break;
+        [places addObject:@(found.location)];
+    }
+    return places;
+}
+
+// The alignment compares whole words, so it can't split "docsfor" into a locked "docs" and " for".
+static NSArray<NSString *> *textsByPlace(NSArray<Piece *> *pieces, NSString *revised) {
+    NSString *original = textOfPieces(pieces);
+    NSMutableArray<NSString *> *texts = [NSMutableArray array];
+    NSMutableArray<Piece *> *editable = [NSMutableArray array];
+    NSUInteger originalEnd = 0, revisedEnd = 0;
+    for (Piece *piece in pieces) {
+        if (piece.locked) {
+            NSArray<NSNumber *> *before = placesOf(piece.text, original), *after = placesOf(piece.text, revised);
+            NSUInteger nth = [before indexOfObject:@(originalEnd)];
+            if (nth == NSNotFound || before.count != after.count || after[nth].unsignedIntegerValue < revisedEnd) return nil;
+            NSUInteger start = after[nth].unsignedIntegerValue;
+            [texts addObjectsFromArray:splitByAlignment(editable, [revised substringWithRange:NSMakeRange(revisedEnd, start - revisedEnd)])];
+            [texts addObject:piece.text];
+            [editable removeAllObjects];
+            revisedEnd = start + piece.text.length;
+        } else {
+            [editable addObject:piece];
+        }
+        originalEnd += piece.text.length;
+    }
+    [texts addObjectsFromArray:splitByAlignment(editable, [revised substringFromIndex:revisedEnd])];
+    return texts;
+}
+
+NSArray<NSString *> *textsOfPiecesRevisedTo(NSArray<Piece *> *pieces, NSString *revised) {
+    if (textOfPieces(pieces).length == 0) return nil;
+    return textsByAlignment(pieces, revised) ?: textsByPlace(pieces, revised);
 }

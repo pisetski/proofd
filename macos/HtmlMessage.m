@@ -48,7 +48,8 @@ static BOOL isCollapsibleSpace(NSString *character) {
 
 static BOOL looksLikeAnEmoji(NSString *text) {
     BOOL asksForEmojiStyle = [text rangeOfString:@"\uFE0F" options:NSLiteralSearch].location != NSNotFound;
-    return asksForEmojiStyle || [text rangeOfString:@"[\\p{L}\\p{N}]" options:NSRegularExpressionSearch].location == NSNotFound;
+    BOOL isShortcode = [text rangeOfString:@"^:[\\w+-]+:$" options:NSRegularExpressionSearch].location != NSNotFound;
+    return asksForEmojiStyle || isShortcode || [text rangeOfString:@"[\\p{L}\\p{N}]" options:NSRegularExpressionSearch].location == NSNotFound;
 }
 
 static BOOL startsWithWord(NSString *text) {
@@ -311,7 +312,7 @@ typedef NS_ENUM(NSInteger, Reading) {
         [self enterElementOf:tag];
         return YES;
     }
-    if (isBlock(tag.name)) return [self lockBlockOf:tag from:start];
+    if (isBlock(tag.name) && isShownAsBlock) return [self lockBlockOf:tag from:start];
     if (![self lockElementOf:tag from:start]) return NO;
     if (isShownAsBlock) [self endBlock];
     return YES;
@@ -442,6 +443,7 @@ typedef NS_ENUM(NSInteger, Reading) {
 - (void)addCharacter:(NSString *)text writtenAt:(NSRange)range {
     if (isInvisible(text)) {
         [self endText];
+        _lineHasContent = YES;
         return;
     }
     if (isCollapsibleSpace(text)) {

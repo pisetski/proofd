@@ -54,6 +54,20 @@ static void expectSpacesAtTheEdgeOfALockedPieceToBeOptional(void) {
     expectRevision(@[locked(@"line\n"), editable(@"wrld")], @"line world", @"refused");
 }
 
+static void expectAMissingSpaceBesideALockedPieceToBeFixed(void) {
+    expectRevision(@[editable(@"see "), locked(@"docs"), editable(@"for it")], @"see docs for it", @"see |docs| for it");
+    expectRevision(@[editable(@"see the"), locked(@"docs"), editable(@" for it")], @"see the docs for it", @"see the |docs| for it");
+    expectRevision(@[locked(@"Ann"), editable(@"about teh "), editable(@"thing"), locked(@"\n"), editable(@"seeAnn"), locked(@"Ann")],
+                   @"Ann about the thing\nsee Ann Ann", @"|Ann| about the |thing|\n|see Ann |Ann|");
+    expectRevision(@[editable(@"docs in"), locked(@"docs"), editable(@"for it")], @"in docs for it", @"refused");
+    expectRevision(@[locked(@"docs"), editable(@"for"), locked(@"Ann")], @"Ann for docs", @"refused");
+    expectRevision(@[editable(@"xa"), locked(@"aa"), editable(@"b c")], @"xa aa b c", @"refused");
+}
+
+static void expectSpacesInsideALockedPieceToReadAsOne(void) {
+    expectRevision(@[editable(@"ask "), locked(@"the   docs"), editable(@" helo")], @"ask the docs hello", @"ask |the docs| hello");
+}
+
 static void expectARevisionThatChangesALockedPieceToBeRefused(void) {
     NSArray *message = @[editable(@"see "), locked(@"teh docs"), editable(@" plese")];
     expectRevision(message, @"see the docs please", @"refused");
@@ -67,6 +81,8 @@ int main(void) {
         expectFixesToLandInTheirOwnPiece();
         expectTextAddedBesideALockedPieceToStayOutOfIt();
         expectSpacesAtTheEdgeOfALockedPieceToBeOptional();
+        expectAMissingSpaceBesideALockedPieceToBeFixed();
+        expectSpacesInsideALockedPieceToReadAsOne();
         expectARevisionThatChangesALockedPieceToBeRefused();
         return failures == 0 ? 0 : 1;
     }

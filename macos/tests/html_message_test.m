@@ -76,6 +76,10 @@ static void expectAnythingButTextToBeLocked(void) {
     expectRefused(@"hi <at-mention>Jon Smtih</at-mention>", @"hi Jon Smith");
     expectRevised(@"loook <img alt=\"image\" src=\"x\"> ok", @"loook ok", @"look ok", @"look <img alt=\"image\" src=\"x\"> ok");
     expectRead(@"yes <img alt='😀' src=x>", @"yes 😀");
+    expectRead(@"yes <img alt=\":thumbs-up_2:\"> <img alt=\"at 10:30: x\">ok", @"yes :thumbs-up_2: ok");
+    expectRevised(@"<p>ask <a href=x>the&nbsp; docs</a> helo</p>", @"ask the docs helo", @"ask the docs hello",
+                  @"<p>ask <a href=x>the&nbsp; docs</a> hello</p>");
+    expectRead(@"<p>hi <div contenteditable=\"false\" style=\"display:inline\">@Ann</div> ok</p>", @"hi @Ann ok");
     expectRead(@"I <readonly itemscope=\"❤️\"><img alt=\"Heart\"></readonly> you <img alt=\"1️⃣\">", @"I ❤️ you 1️⃣");
     expectRead(@"a <img alt=\"12\"> b", @"a b");
     expectRead(@"<at-mention>a <at-mention>b</at-mention> c</at-mention> d", @"a b c d");
@@ -97,6 +101,7 @@ static void expectLinesToReadAsTheyLook(void) {
     expectRead(@"<p>a</p><p><img src=x></p><p>b</p>", @"a\n\nb");
     expectRead(@"<div style=\"white-space: pre\">a\n  b</div>", @"a\n  b");
     expectRead(@"<p>a</p><p>&nbsp;</p><p>b</p>", @"a\n\nb");
+    expectRead(@"<p>a\u2060</p><p>\u2060\u200B</p><p>b</p>", @"a\n\nb");
     expectRead(@"<p>a</p><p><br></p><p>b</p><p><br></p>", @"a\n\nb");
     expectRead(@"<ul>\n  <li>a</li>\n  <li>b\n c</li>\n</ul>", @"a\nb c");
     expectRead(@"<div style=\"white-space: pre-wrap\">a\nb</div>", @"a\nb");
