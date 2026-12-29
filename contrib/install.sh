@@ -35,6 +35,11 @@ download_app() {
     mv "$download_dir/proofd.app" "$APP_PATH"
 }
 
+# The latest release can be older than this script.
+app_has_service() {
+    grep -qs "<string>$1</string>" "$APP_PATH/Contents/Info.plist"
+}
+
 service_has_settings() {
     [[ "$(defaults read pbs NSServicesStatus 2>/dev/null)" == *"\"$1\""* ]]
 }
@@ -178,13 +183,13 @@ main() {
     [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] ||
         echo "Add ~/.local/bin to your PATH to run proofd in the terminal."
 
-    local had_selection_settings=true had_clipboard_settings=true
+    local had_selection_settings=true turned_on_clipboard=false
     if ! service_has_settings "$SELECTION_SERVICE"; then
         had_selection_settings=false
         turn_on_service "$SELECTION_SERVICE" '^$,'
     fi
-    if ! service_has_settings "$CLIPBOARD_SERVICE"; then
-        had_clipboard_settings=false
+    if app_has_service "Proofread Clipboard" && ! service_has_settings "$CLIPBOARD_SERVICE"; then
+        turned_on_clipboard=true
         turn_on_service "$CLIPBOARD_SERVICE" '^$.'
     fi
 
@@ -197,10 +202,10 @@ main() {
         echo "To proofread, select text and press Control-Shift-Comma."
         echo "To change the shortcut, go to System Settings > Keyboard > Keyboard Shortcuts > Services > Text."
     fi
-    if ! "$had_clipboard_settings"; then
+    if "$turned_on_clipboard"; then
         echo "To keep links and emoji in Slack or Teams, cut the message, press Control-Shift-Period, and paste."
     fi
-    if ! "$had_selection_settings" || ! "$had_clipboard_settings"; then
+    if ! "$had_selection_settings" || "$turned_on_clipboard"; then
         echo "Restart open apps first."
     fi
 }

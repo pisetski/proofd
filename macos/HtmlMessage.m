@@ -31,6 +31,10 @@ static BOOL isBlank(NSString *text) {
     return [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length == 0;
 }
 
+static BOOL isPadding(NSString *text) {
+    return isBlank(text) && [text rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"\t\n"]].location == NSNotFound;
+}
+
 static BOOL isInvisible(NSString *character) {
     return [@[@"\u200B", @"\u2060", @"\uFEFF"] containsObject:character];
 }
@@ -104,6 +108,7 @@ static Piece *editablePiece(NSUInteger start, NSArray<HtmlUnit *> *units) {
 @implementation HtmlTag
 
 - (NSString *)attribute:(NSString *)name {
+    if ([self.source rangeOfString:name options:NSCaseInsensitiveSearch].location == NSNotFound) return nil;
     NSString *pattern = [NSString stringWithFormat:@"\\s%@\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))", name];
     NSRegularExpression *expression = [NSRegularExpression regularExpressionWithPattern:pattern
                                                                                options:NSRegularExpressionCaseInsensitive
@@ -133,6 +138,7 @@ static Piece *editablePiece(NSUInteger start, NSArray<HtmlUnit *> *units) {
     NSTextCheckingResult *match = [expression firstMatchInString:style options:0 range:NSMakeRange(0, style.length)];
     if (!match) return outside || [self.name isEqualToString:@"pre"];
     NSString *value = [style substringWithRange:[match rangeAtIndex:1]].lowercaseString;
+    if ([names(@"inherit unset") containsObject:value]) return outside;
     return [value hasPrefix:@"pre"] || [value isEqualToString:@"break-spaces"];
 }
 
@@ -168,6 +174,9 @@ typedef NS_ENUM(NSInteger, Reading) {
     NSUInteger _unitsStart;
     NSUInteger _lineBreaks;
     BOOL _lineHasContent;
+    BOOL _rowHasCell;
+    NSUInteger _piecesBeforeRow;
+    NSUInteger _lineBreaksBeforeRow;
 }
 
 - (instancetype)initWithHtml:(NSString *)html reading:(Reading)reading {
@@ -256,6 +265,7 @@ typedef NS_ENUM(NSInteger, Reading) {
         return YES;
     }
     if (isBlock(tag.name)) [self endBlock];
+    if (_reading == ReadingForPlainCopy) [self separateCellsAt:tag];
     if (isNeverShown(tag.name) && !tag.closes) return [self skipPast:[@"</" stringByAppendingString:tag.name]] && [self skipPast:@">"];
     if (tag.closes) {
         [self leaveElement:tag.name];
@@ -270,6 +280,24 @@ typedef NS_ENUM(NSInteger, Reading) {
         return YES;
     }
     return isBlock(tag.name) ? [self lockBlockOf:tag from:start] : [self lockElementOf:tag from:start];
+}
+
+- (void)separateCellsAt:(HtmlTag *)tag {
+    BOOL isRow = [tag.name isEqualToString:@"tr"];
+    BOOL startsCell = !tag.closes && [names(@"td th") containsObject:tag.name];
+    if (!isRow && !startsCell) return;
+    BOOL rowHasText = _rowHasCell && _pieces.count > _piecesBeforeRow;
+    if (isRow) {
+        if (rowHasText) _lineBreaks = MAX(_lineBreaks, 1);
+        _rowHasCell = NO;
+    } else if (_rowHasCell) {
+        _lineBreaks = rowHasText ? 0 : _lineBreaksBeforeRow;
+        [self addPiece:lockedPiece(@"\t", NSMakeRange(_position, 0))];
+    } else {
+        _rowHasCell = YES;
+        _piecesBeforeRow = _pieces.count;
+        _lineBreaksBeforeRow = _lineBreaks;
+    }
 }
 
 - (void)enterElementOf:(HtmlTag *)tag {
@@ -359,7 +387,10 @@ typedef NS_ENUM(NSInteger, Reading) {
 }
 
 - (BOOL)readCharacter {
-    NSRange range = [_html rangeOfComposedCharacterSequenceAtIndex:_position];
+    // A composed character can start with the end of the tag or the entity before it.
+    BOOL isWindowsLineBreak = [_html characterAtIndex:_position] == '\r' && [self isAt:@"\r\n"];
+    NSUInteger end = isWindowsLineBreak ? _position + 2 : NSMaxRange([_html rangeOfComposedCharacterSequenceAtIndex:_position]);
+    NSRange range = NSMakeRange(_position, end - _position);
     NSString *text = [_html substringWithRange:range];
     NSString *entity = [text isEqualToString:@"&"] ? [self matchHere:@"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);"] : nil;
     if (entity) {
@@ -390,7 +421,7 @@ typedef NS_ENUM(NSInteger, Reading) {
             last.html = [last.html stringByAppendingString:[_html substringWithRange:range]];
             return;
         }
-        text = @" ";
+        if (!_keepsLineBreaks || _reading == ReadingForModel) text = @" ";
     }
     if (_units.count == 0) _unitsStart = range.location;
     HtmlUnit *unit = [[HtmlUnit alloc] init];
@@ -409,11 +440,11 @@ typedef NS_ENUM(NSInteger, Reading) {
 - (void)endLine {
     [self endText];
     if (_lineBreaks > 0) return;
-    while (_pieces.count > 0 && isBlank(_pieces.lastObject.text)) [_pieces removeLastObject];
+    while (_pieces.count > 0 && isPadding(_pieces.lastObject.text)) [_pieces removeLastObject];
     Piece *last = _pieces.lastObject;
     if (!last || last.locked) return;
     NSMutableArray<HtmlUnit *> *units = [[last.origin units] mutableCopy];
-    while (units.count > 0 && isBlank(units.lastObject.text)) [units removeLastObject];
+    while (units.count > 0 && isPadding(units.lastObject.text)) [units removeLastObject];
     [_pieces removeLastObject];
     [_pieces addObject:editablePiece([last.origin range].location, units)];
 }
@@ -423,7 +454,8 @@ typedef NS_ENUM(NSInteger, Reading) {
     Piece *piece = editablePiece(_unitsStart, _units);
     [_units removeAllObjects];
     BOOL startsLine = _lineBreaks > 0 || (_pieces.count == 0 && !_continuesLine);
-    if (!startsLine || !isBlank(piece.text)) [self addPiece:piece];
+    BOOL isIndentation = _keepsLineBreaks && _reading == ReadingForPlainCopy;
+    if (!startsLine || isIndentation || !isBlank(piece.text)) [self addPiece:piece];
 }
 
 - (void)addPiece:(Piece *)piece {

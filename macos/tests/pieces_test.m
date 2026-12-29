@@ -33,6 +33,13 @@ static void expectTextAddedBesideALockedPieceToStayOutOfIt(void) {
     expectRevision(@[locked(@"@Ann"), locked(@"@Pavel")], @"@Ann, @Pavel", @"|@Ann|, |@Pavel|");
     expectRevision(@[locked(@":wave:"), editable(@" all")], @"Hi :wave: all", @"Hi |:wave:| all");
     expectRevision(@[locked(@"@Ann"), editable(@" can you chek")], @"Hi @Ann, can you check", @"Hi |@Ann|, can you check");
+    expectRevision(@[locked(@"it"), editable(@" works")], @"With it works", @"With |it| works");
+    expectRevision(@[locked(@"it"), editable(@" works")], @"Bit it works", @"Bit |it| works");
+    expectRevision(@[locked(@"it"), editable(@" works")], @"its it works", @"its |it| works");
+    expectRevision(@[locked(@"a.b"), editable(@" works")], @"a-b a.b works", @"a-b |a.b| works");
+    expectRevision(@[locked(@"docs "), editable(@"ok")], @"をdocs ok", @"を|docs |ok");
+    expectRevision(@[editable(@"fan"), locked(@"tas"), editable(@"tic")], @"fantastic", @"fan|tas|tic");
+    expectRevision(@[locked(@"docs"), editable(@" ok")], @"docsを ok", @"|docs|を ok");
 }
 
 static void expectSpacesAtTheEdgeOfALockedPieceToBeOptional(void) {

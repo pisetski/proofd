@@ -267,6 +267,8 @@ static void expectUnsuitableCopiesToStayOnTheMac(void) {
         expectClipboardKept(@{NSPasteboardTypeString: @"helo", browserFormat: @"slack/texty"}, @"Unsupported format");
         expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"helo", browserFormat: @"x"}, @"Unsupported format");
     }
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", @"org.w3.web-custom-format.map": @"{}"}, @"Unsupported format");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"helo", @"org.w3.web-custom-format.map": @"{}"}, @"Unsupported format");
     NSData *privateFormat = encodedChromiumCustomData(@{@"other/app": @"helo"});
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", kChromiumCustomDataType: privateFormat}, @"Unsupported format");
     expectClipboardKept(@{NSPasteboardTypeString: [NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter]},

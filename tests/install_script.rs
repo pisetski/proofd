@@ -33,6 +33,8 @@ const RELEASE_URL: &str =
 const LSREGISTER: &str =
     "Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 const PROOFD_IN_APP: &str = "Contents/MacOS/proofd";
+const PLIST_IN_APP: &str = "Contents/Info.plist";
+const NEW_PLIST: &str = include_str!("../macos/Info.plist");
 const NEW_PROOFD: &str = "#!/bin/sh\necho new proofd\n";
 const MENU: &str = "Which model should proofd use?";
 const LOCAL_MODEL: &str = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M";
@@ -440,7 +442,7 @@ fn a_fresh_install_adds_the_app_its_command_and_the_service() {
 
 #[test]
 fn a_fresh_install_turns_on_each_service_in_every_menu_with_its_shortcut() {
-    let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
+    let installer = Installer::with_release(&[(PLIST_IN_APP, NEW_PLIST)]);
 
     let out = installer.install();
 
@@ -485,7 +487,7 @@ fn an_update_replaces_the_whole_app_and_keeps_the_service_settings() {
 
 #[test]
 fn an_update_turns_on_a_service_the_old_version_lacked() {
-    let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
+    let installer = Installer::with_release(&[(PLIST_IN_APP, NEW_PLIST)]);
     installer.already_has_settings_for(&[SELECTION_SERVICE]);
 
     let out = installer.install();
@@ -496,6 +498,20 @@ fn an_update_turns_on_a_service_the_old_version_lacked() {
     assert!(output.contains("Restart open apps first"), "{output}");
     assert!(!output.contains("Control-Shift-Comma"), "{output}");
     assert!(output.contains("Control-Shift-Period"), "{output}");
+}
+
+#[test]
+fn a_service_the_release_lacks_is_left_out() {
+    let old_plist = NEW_PLIST.replace("Proofread Clipboard", "Something Else");
+    let installer = Installer::with_release(&[(PLIST_IN_APP, &old_plist)]);
+
+    let out = installer.install();
+
+    assert!(out.status.success(), "{out:?}");
+    assert!(installer.service_settings(SELECTION_SERVICE).is_some());
+    assert!(installer.service_settings(CLIPBOARD_SERVICE).is_none());
+    let output = String::from_utf8_lossy(&out.stdout);
+    assert!(!output.contains("Control-Shift-Period"), "{output}");
 }
 
 #[test]

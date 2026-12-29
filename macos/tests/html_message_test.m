@@ -136,7 +136,38 @@ static void expectThePlainCopyToKeepWhatTheModelNeverSaw(void) {
     expect([plain isEqualToString:@"teh quote\nhello"], [NSString stringWithFormat:@"plain copy with a quote: %@", plain]);
 }
 
+static void expectPlainCopy(NSString *html, NSString *revised, NSString *expected) {
+    NSString *plain = plainCopyAfter(html, revised);
+    expect([plain isEqualToString:expected], [NSString stringWithFormat:@"plain copy of %@: \"%@\", expected \"%@\"", html, plain, expected]);
+}
+
+static void expectThePlainCopyToKeepTheIndentationOfCode(void) {
+    expectPlainCopy(@"<p>helo</p><pre>def f():\n    <span>return</span> 1</pre>", @"hello", @"hello\ndef f():\n    return 1");
+    expectPlainCopy(@"<p>helo</p><pre><code>  <b>a</b>\n  \n<i>  </i>\n\tb \tc</code></pre>", @"hello", @"hello\n  a\n\n\n\tb \tc");
+    expectPlainCopy(@"<p>helo\n    <b>x</b>\ty</p>", @"hello x y", @"hello x y");
+    expectPlainCopy(@"<p>helo</p><p>&nbsp;</p>", @"hello", @"hello");
+}
+
+static void expectThePlainCopyOfATableToKeepItsColumns(void) {
+    expectPlainCopy(@"<table><tr><td>helo</td> <td>b</td></tr>\n<tr><td><p>c</p></td><td><p>d</p><p>e</p></td></tr></table><p>f</p>",
+                    @"hello\nb\nc\nd\ne\nf", @"hello\tb\nc\td\ne\nf");
+    expectPlainCopy(@"<table><tr><th>helo</th><th></th></tr><tr><td>&nbsp;</td><td>b</td><td><br></td><td>c</td></tr></table>",
+                    @"hello\n\nb\n\nc", @"hello\t\n\tb\t\tc");
+    expectPlainCopy(@"<table><tr><td>helo</td><td></td></tr></table><table><tr><td>b</td></tr></table>", @"hello\nb", @"hello\t\nb");
+}
+
+static void expectAMarkThatStartsATextToStayWithIt(void) {
+    expectRevised(@"<p>helo <b>x</b>\uFE0F</p>", @"helo x\uFE0F", @"hello x\uFE0F", @"<p>hello <b>x\uFE0F</b></p>");
+    expectRevised(@"<p>helo&nbsp;\u0301</p>", @"helo \u0301", @"hello \u0301", @"<p>hello \u0301</p>");
+    expectRevised(@"helo&nbsp;\u0301", @"helo \u0301", @"hello \u0301", @"hello \u0301");
+}
+
 static void expectLineBreaksToFollowTheStyleOfTheirElement(void) {
+    expectRead(@"<div style=\"white-space: pre-wrap\">a <span style=\"white-space: inherit\">b\n\nc</span></div>", @"a b\n\nc");
+    expectRead(@"<div style=\"white-space: pre-wrap\">a <span style=\"white-space: unset\">b\nc</span></div>", @"a b\nc");
+    expectRead(@"<p>a <span style=\"white-space: inherit\">b\nc</span></p>", @"a b c");
+    expectRead(@"<div style=\"white-space: pre-wrap\">a\r\nb\rc</div>", @"a\nb\nc");
+    expectRead(@"<div style=\"white-space: pre-wrap\">a\tb</div>", @"a b");
     expectRead(@"<span style=\"white-space-collapse: preserve\">a\n  b</span>", @"a\n  b");
     expectRead(@"<p>a\nb</p>\n<p>c <span style=\"white-space: pre-wrap\">d\ne</span> f\ng</p>", @"a b\nc d\ne f g");
     expectRead(@"<div style=\"white-space: pre-wrap\">a\nb <b style=\"white-space: normal\">c\nd</b></div>", @"a\nb c d");
@@ -179,9 +210,10 @@ static void expectALargeCopyToBeReadQuickly(void) {
     NSString *image = [@"" stringByPaddingToLength:3000000 withString:@"iVBORw0KGgo" startingAtIndex:0];
     NSMutableString *html = [NSMutableString stringWithFormat:@"<p>helo <img src=\"data:image/png;base64,%@\"></p>", image];
     for (int i = 0; i < 5000; i++) [html appendString:@"<p style=\"margin: 0\">some <b>text</b> with <a href=\"x\">a link</a></p>\n"];
-    NSDate *start = [NSDate date];
+    clock_t start = clock();
     expect([messageIn(html).text hasPrefix:@"helo\nsome text"], @"a large copy is read");
-    expect(-start.timeIntervalSinceNow < 3, [NSString stringWithFormat:@"a large copy took %.1f s", -start.timeIntervalSinceNow]);
+    double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+    expect(seconds < 3, [NSString stringWithFormat:@"a large copy took %.1f s", seconds]);
 }
 
 int main(void) {
@@ -195,6 +227,9 @@ int main(void) {
         expectBrokenHtmlToBeRefused();
         expectEveryCopyToGetTheFix();
         expectThePlainCopyToKeepWhatTheModelNeverSaw();
+        expectThePlainCopyToKeepTheIndentationOfCode();
+        expectThePlainCopyOfATableToKeepItsColumns();
+        expectAMarkThatStartsATextToStayWithIt();
         expectLineBreaksToFollowTheStyleOfTheirElement();
         expectWordsAndLinesNotToRunTogether();
         expectBlankLinesToReadAsOne();

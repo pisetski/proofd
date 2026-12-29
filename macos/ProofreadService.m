@@ -14,6 +14,7 @@ static const NSTimeInterval kServicesTimeoutMargin = 1;
 static NSString *const kAttachmentPillReason = @"Contains an image or emoji";
 static NSPasteboardType const kSafariCustomDataType = @"com.apple.WebKit.custom-pasteboard-data";
 static NSPasteboardType const kFirefoxCustomDataType = @"org.mozilla.custom-clipdata";
+static NSPasteboardType const kWebCustomFormatsType = @"org.w3.web-custom-format.map";
 // The convention password managers follow: https://nspasteboard.org
 static NSPasteboardType const kConcealedType = @"org.nspasteboard.ConcealedType";
 
@@ -210,7 +211,7 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
     NSInteger copied = _clipboard.changeCount;
     if ((*failure = refusalToRead(_clipboard))) return NO;
 
-    BOOL isUnsupported = holdsAnyOf(@[NSPasteboardTypeRTF, NSPasteboardTypeRTFD, kSafariCustomDataType, kFirefoxCustomDataType], _clipboard);
+    BOOL isUnsupported = holdsAnyOf(@[NSPasteboardTypeRTF, NSPasteboardTypeRTFD, kSafariCustomDataType, kFirefoxCustomDataType, kWebCustomFormatsType], _clipboard);
     id<CopiedMessage> message = isUnsupported ? nil : copiedMessageOn(_clipboard);
     if (!message && (isUnsupported || holdsAnyOf(@[NSPasteboardTypeHTML, kChromiumCustomDataType], _clipboard))) {
         serviceLog(@"Unsupported clipboard format: %@", [_clipboard.types componentsJoinedByString:@", "]);

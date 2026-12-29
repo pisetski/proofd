@@ -61,6 +61,12 @@ static NSRange rangeWithoutEdgeSpaces(NSString *lockedText, NSString *found) {
     return [found rangeOfString:trimmed options:NSLiteralSearch];
 }
 
+static NSRange rangeAsWholeWords(NSString *lockedText, NSString *found) {
+    NSString *notInsideAWord = @"(?!(?<=\\w)\\w)";
+    NSString *pattern = [NSString stringWithFormat:@"%@%@%@", notInsideAWord, [NSRegularExpression escapedPatternForString:lockedText], notInsideAWord];
+    return [found rangeOfString:pattern options:NSRegularExpressionSearch];
+}
+
 // The alignment counts text added beside a locked piece as part of that piece.
 NSArray<NSString *> *textsOfPiecesRevisedTo(NSArray<Piece *> *pieces, NSString *revised) {
     if (textOfPieces(pieces).length == 0) return nil;
@@ -68,7 +74,8 @@ NSArray<NSString *> *textsOfPiecesRevisedTo(NSArray<Piece *> *pieces, NSString *
     for (NSUInteger i = 0; i < pieces.count; i++) {
         if (!pieces[i].locked) continue;
         NSString *lockedText = pieces[i].text, *found = [texts[i] copy];
-        NSRange kept = [found rangeOfString:lockedText options:NSLiteralSearch];
+        NSRange kept = rangeAsWholeWords(lockedText, found);
+        if (kept.location == NSNotFound) kept = [found rangeOfString:lockedText options:NSLiteralSearch];
         if (kept.location == NSNotFound) kept = rangeWithoutEdgeSpaces(lockedText, found);
         if (kept.location == NSNotFound) return nil;
         [texts[i - 1] appendString:[found substringToIndex:kept.location]];
