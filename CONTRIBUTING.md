@@ -53,6 +53,13 @@ CI does the same for each pull request.
 To try a change in real apps, run `make install`. It replaces your installed copy of
 proofd.
 
+To test Notes, TextEdit, and Safari in a macOS VM instead, run `make test-apps-setup` once,
+then `make test-apps`. This needs Apple silicon and macOS 14 or later. Setup downloads about
+27 GB and keeps 33 GB in `~/.tart`. For another version of macOS, add its
+[Tart image](https://github.com/cirruslabs/macos-image-templates) to both commands, like
+`MACOS_IMAGE=ghcr.io/cirruslabs/macos-sequoia-base:latest`. Mail, Slack, and Teams need an
+account, so check those by hand.
+
 ## Pull requests
 
 - Keep each one to a single change, and add a test for changed behavior.
