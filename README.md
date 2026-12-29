@@ -79,7 +79,8 @@ account. It never signs in for you, and the provider's terms and usage limits ap
 - Your text goes only to the model you choose. proofd never switches to a cloud model
   by itself.
 - It has no telemetry and needs no Accessibility permission. It reads your clipboard only
-  when you choose **Proofread Clipboard**.
+  when you choose **Proofread Clipboard**. If you build it from source, it also does when
+  you [copy twice](docs/guide.md#how-it-notices-a-double-copy).
 - It keeps no history, only a log of errors. An error from the model's provider can quote
   your text.
 - LM Studio, if you use it, can save your text in its own logs.

@@ -141,17 +141,22 @@ Slack, Teams, and browsers like Chrome give the Services menu only plain text, s
 **Proofread Selection** loses links, mentions, and emoji there. **Proofread Clipboard**
 keeps them:
 
-1. Select the message and press <kbd>Command</kbd> <kbd>X</kbd>.
-2. Press <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>.</kbd>, or choose **Services ›
-   Proofread Clipboard** in the app's menu.
-3. When the badge says **Press ⌘V**, press <kbd>Command</kbd> <kbd>V</kbd>.
+1. Select the message, hold <kbd>Command</kbd>, and press <kbd>C</kbd> twice.
+2. A card shows what changed: the old words crossed out, the new ones in green.
+3. Press <kbd>Command</kbd> <kbd>V</kbd> to replace the message with the corrected one.
 
-If the badge says anything else, the clipboard still has your message, so
-<kbd>Command</kbd> <kbd>V</kbd> puts it back.
+To keep the original, don't paste. The card closes when you press a key, click, or switch
+apps, and after 30 seconds. The corrected message stays on the clipboard until you copy
+something else.
 
-<kbd>Command</kbd> <kbd>C</kbd> works too, but if you paste over a selected message that
-has a link, Teams can stretch the link over the text before it. That happens without
-proofd as well.
+If a badge appears instead of the card, the clipboard still has the message you copied.
+
+You can also copy or cut the message and press <kbd>Control</kbd> <kbd>Shift</kbd>
+<kbd>.</kbd>, or choose **Services › Proofread Clipboard** in the app's menu.
+
+If you paste over a selected message that has a link, Teams can stretch the link over the
+text before it. That happens without proofd as well. To avoid it, cut the message and use
+the shortcut.
 
 When you paste, Teams also drops mentions of people who aren't in the chat, with or without
 proofd. Add those again after you paste.
@@ -192,12 +197,24 @@ the name macOS gives the system font as it passes text between apps.
 proofd is two programs in one app:
 
 - **The host**, in Objective-C, handles the Services request. It reads the selection or
-  the clipboard, shows the badge, and restores the formatting.
+  the clipboard, shows the badge or the card, and restores the formatting.
 - **The `proofd` command**, in Rust, takes plain text, asks the model, and checks the
   reply. It's the same command you can run in the terminal.
 
 They run as separate processes, so `proofd` can hang or crash without taking the host
 with it. The host stops it just before the 30 seconds macOS allows are up.
+
+### How it notices a double copy
+
+macOS doesn't tell apps when something is copied, so the host starts at login and runs in
+the background. While the display is on, it checks 20 times a second:
+
+- how many times the clipboard has changed
+- whether <kbd>Command</kbd> is down
+- how many keys have been pressed and released, but not which ones
+
+None of this needs a permission. The host reads what's on the clipboard only after a double
+copy, or when you choose **Proofread Clipboard**.
 
 ### How it checks a reply
 
@@ -223,7 +240,9 @@ skips blocks fenced with `~~~` that don't name a language.
 ## Uninstall
 
 ```sh
+launchctl bootout gui/$(id -u)/io.github.pisetski.proofd
 pkill proofd-service-host
+rm -f ~/Library/LaunchAgents/io.github.pisetski.proofd.plist
 rm -rf ~/Applications/proofd.app ~/.local/bin/proofd ~/Library/Caches/proofd
 /System/Library/CoreServices/pbs -update
 ```
