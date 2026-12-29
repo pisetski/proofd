@@ -145,6 +145,8 @@ keeps them:
 2. A card shows what changed: the old words crossed out, the new ones in green.
 3. Press <kbd>Command</kbd> <kbd>V</kbd> to replace the message with the corrected one.
 
+The card follows the pointer, so move it if the card is in the way.
+
 To keep the original, don't paste. The card closes when you press a key, click, or switch
 apps, and after 30 seconds. The corrected message stays on the clipboard until you copy
 something else.
@@ -154,9 +156,10 @@ If a badge appears instead of the card, the clipboard still has the message you 
 You can also copy or cut the message and press <kbd>Control</kbd> <kbd>Shift</kbd>
 <kbd>.</kbd>, or choose **Services › Proofread Clipboard** in the app's menu.
 
-If you paste over a selected message that has a link, Teams can stretch the link over the
-text before it. That happens without proofd as well. To avoid it, cut the message and use
-the shortcut.
+In Teams, hold <kbd>Command</kbd> and press <kbd>C</kbd>, then <kbd>X</kbd>, instead of
+<kbd>C</kbd> twice. If you paste over a selected message that has a link, Teams can stretch
+the link over the text before it, with or without proofd. Cutting the message first avoids
+that. To get the original back, press <kbd>Command</kbd> <kbd>Z</kbd> instead of pasting.
 
 When you paste, Teams also drops mentions of people who aren't in the chat, with or without
 proofd. Add those again after you paste.
