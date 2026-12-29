@@ -146,6 +146,10 @@ static void expectBlankLinesToReadAsOne(void) {
     expectRevised(@[plain(@"helo\\n\\n\\n\\nwrld\\n")], @"helo\n\nwrld\n", @"hello\n\nworld\n", @[plain(@"hello\\n\\n\\n\\nworld\\n")]);
     expectRevised(@[plain(@"helo\\n\\n\\n\\nitem"), listItem, plain(@"\\n\\n\\nwrld")], @"helo\n\nitem\n\nwrld", @"hello\n\nitem\n\nworld",
                   @[plain(@"hello\\n\\n\\n\\nitem"), listItem, plain(@"\\n\\n\\nworld")]);
+    expectRevised(@[plain(@"\\nhelo")], @"\nhelo", @"\nhello", @[plain(@"\\nhello")]);
+    expectRefused(@[plain(@"a"), listItem, plain(@"\\nteh end\\n")], @"a\nthe end\n");
+    expectRevised(@[plain(@"a"), listItem, plain(@"\\nteh end\\n")], @"a\n\nteh end\n", @"a\n\nthe end\n",
+                  @[plain(@"a"), listItem, plain(@"\\nthe end\\n")]);
     NSString *codeLine = styled(@"\\n", @"\"code-block\":true");
     expectRevised(@[plain(@"helo\\n\\n\\n\\nls"), codeLine, plain(@"wrld")], @"helo\n\nwrld", @"hello\n\nworld",
                   @[plain(@"hello\\n\\n\\n\\nls"), codeLine, plain(@"world")]);

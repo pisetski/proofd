@@ -105,8 +105,11 @@ static void lockLineBreakBefore(NSMutableArray<Piece *> *pieces) {
 
 // Models shorten longer runs of blank lines.
 static void addToBlankLines(NSDictionary *lineBreak, NSMutableArray<Piece *> *pieces) {
-    NSArray<NSDictionary *> *ops = [pieces.lastObject.origin arrayByAddingObject:lineBreak];
-    [pieces removeLastObject];
+    NSArray<NSDictionary *> *ops = @[lineBreak];
+    if (isPlainLineBreak([pieces.lastObject.origin firstObject])) {
+        ops = [pieces.lastObject.origin arrayByAddingObject:lineBreak];
+        [pieces removeLastObject];
+    }
     [pieces addObject:[Piece locked:[pieces.lastObject.text hasSuffix:@"\n"] ? @"\n" : @"\n\n" origin:ops]];
 }
 
@@ -117,7 +120,7 @@ static void addLine(NSArray<NSDictionary *> *line, NSMutableArray<Piece *> *piec
         addToHiddenBlock(line, pieces);
         return;
     }
-    if (isBlank && isPlainLineBreak([pieces.lastObject.origin firstObject])) {
+    if (isBlank && pieces.count > 0) {
         addToBlankLines(line.lastObject, pieces);
         return;
     }

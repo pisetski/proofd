@@ -27,9 +27,9 @@ NSString *textOfPieces(NSArray<Piece *> *pieces) {
     return [[pieces valueForKey:@"text"] componentsJoinedByString:@""];
 }
 
-// Models drop repeated spaces. The original text is written back, so that changes nothing.
+// Models drop repeated and non-breaking spaces. The original text is written back, so that changes nothing.
 static NSString *withSingleSpaces(NSString *text) {
-    return [text stringByReplacingOccurrencesOfString:@" {2,}" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, text.length)];
+    return [text stringByReplacingOccurrencesOfString:@"[ \u00A0]+" withString:@" " options:NSRegularExpressionSearch range:NSMakeRange(0, text.length)];
 }
 
 NSArray<Piece *> *withEditablePiecesAroundLockedOnes(NSArray<Piece *> *pieces) {
@@ -48,7 +48,8 @@ static NSUInteger lengthOfMatch(NSString *pattern, NSString *text) {
 }
 
 static BOOL shareAWord(Piece *piece, Piece *next, NSUInteger wordLength) {
-    NSUInteger ending = lengthOfMatch(@"[\\p{L}\\p{M}\\p{N}]+$", piece.text), starting = lengthOfMatch(@"^[\\p{L}\\p{M}\\p{N}]+", next.text);
+    NSUInteger ending = lengthOfMatch(@"[\\p{L}\\p{M}\\p{N}]+['’._,]?$", piece.text);
+    NSUInteger starting = lengthOfMatch(@"^['’._,]?[\\p{L}\\p{M}\\p{N}]+", next.text);
     return ending > 0 && starting > 0 && wordLength > MAX(ending, starting);
 }
 

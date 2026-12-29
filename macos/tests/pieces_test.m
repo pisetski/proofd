@@ -31,6 +31,10 @@ static void expectACorrectedWordToStayInOnePiece(void) {
     expectRevision(@[editable(@"helo"), editable(@" , wrld")], @"hello, world", @"hello|, world");
     expectRevision(@[editable(@"so  "), editable(@" wrld")], @"so world", @"so |world");
     expectRevision(@[editable(@"Note"), editable(@"teh text")], @"Note: the text", @"Note|: the text");
+    expectRevision(@[editable(@"Ann"), editable(@"'s plan is god")], @"Ann's plan is good", @"Ann|'s plan is good");
+    expectRevision(@[editable(@"Ann’"), editable(@"s plan is god")], @"Ann’s plan is good", @"Ann’|s plan is good");
+    expectRevision(@[editable(@"1"), editable(@".5 is god")], @"1.5 is good", @"1|.5 is good");
+    expectRevision(@[editable(@"helo"), editable(@". wrld")], @"hello. world", @"hello|. world");
     expectRevision(@[editable(@"H"), editable(@"elo you")], @"Hello you", @"He|llo you");
     expectRevision(@[editable(@"fan"), editable(@"tas"), editable(@"tik")], @"fantastic", @"fan|tas|tic");
 }
@@ -74,6 +78,7 @@ static void expectAMissingSpaceBesideALockedPieceToBeFixed(void) {
 
 static void expectSpacesInsideALockedPieceToReadAsOne(void) {
     expectRevision(@[editable(@"ask "), locked(@"the   docs"), editable(@" helo")], @"ask the docs hello", @"ask |the docs| hello");
+    expectRevision(@[editable(@"ask "), locked(@"the\u00A0docs"), editable(@" helo")], @"ask the docs hello", @"ask |the docs| hello");
 }
 
 static void expectARevisionThatChangesALockedPieceToBeRefused(void) {
