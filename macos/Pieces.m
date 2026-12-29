@@ -93,16 +93,19 @@ static NSArray<NSMutableString *> *splitByAlignment(NSArray<Piece *> *pieces, NS
     return texts;
 }
 
-// Models drop a space before a line break. The original text is written back, so that changes nothing.
-static NSRange rangeWithoutEdgeSpaces(NSString *lockedText, NSString *found) {
-    NSString *trimmed = [lockedText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-    return [found rangeOfString:trimmed options:NSLiteralSearch];
-}
-
-static NSRange rangeAsWholeWords(NSString *lockedText, NSString *found) {
+static NSRange rangeAsWholeWords(NSString *lockedText, NSString *found, NSStringCompareOptions options) {
     NSString *notInsideAWord = @"(?!(?<=\\w)\\w)";
     NSString *pattern = [NSString stringWithFormat:@"%@%@%@", notInsideAWord, [NSRegularExpression escapedPatternForString:lockedText], notInsideAWord];
-    return [found rangeOfString:pattern options:NSRegularExpressionSearch];
+    return [found rangeOfString:pattern options:NSRegularExpressionSearch | options];
+}
+
+// Models drop a space before a line break and lowercase titles. The original text is written back, so that changes nothing.
+static NSRange rangeWithoutEdgeSpaces(NSString *lockedText, NSString *found) {
+    NSString *trimmed = [lockedText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    NSRange exact = [found rangeOfString:trimmed options:NSLiteralSearch];
+    if (exact.location != NSNotFound || trimmed.length == 0) return exact;
+    NSRange withItsSpaces = rangeAsWholeWords(lockedText, found, NSCaseInsensitiveSearch);
+    return withItsSpaces.location != NSNotFound ? withItsSpaces : rangeAsWholeWords(trimmed, found, NSCaseInsensitiveSearch);
 }
 
 static BOOL runsInto(NSString *text, NSString *next) {
@@ -124,11 +127,11 @@ static NSArray<NSString *> *textsByAlignment(NSArray<Piece *> *pieces, NSString 
     for (NSUInteger i = 0; i < pieces.count; i++) {
         if (!pieces[i].locked) continue;
         NSString *lockedText = pieces[i].text, *found = [texts[i] copy];
-        NSRange kept = rangeAsWholeWords(lockedText, found);
+        NSRange kept = rangeAsWholeWords(lockedText, found, 0);
         if (kept.location == NSNotFound) kept = [found rangeOfString:lockedText options:NSLiteralSearch];
         if (kept.location == NSNotFound) {
             kept = rangeWithoutEdgeSpaces(lockedText, found);
-            [withoutEdgeSpaces addIndex:i];
+            if (kept.length < lockedText.length) [withoutEdgeSpaces addIndex:i];
         }
         if (kept.location == NSNotFound) return nil;
         [texts[i - 1] appendString:[found substringToIndex:kept.location]];

@@ -81,6 +81,17 @@ static void expectSpacesInsideALockedPieceToReadAsOne(void) {
     expectRevision(@[editable(@"ask "), locked(@"the\u00A0docs"), editable(@" helo")], @"ask the docs hello", @"ask |the docs| hello");
 }
 
+static void expectCapitalsInALockedPieceToStay(void) {
+    expectRevision(@[editable(@"Hello "), locked(@"Download Teams Desktop Apps | Teams"), editable(@" hi")],
+                   @"Hello, download Teams desktop apps | Teams hi", @"Hello, |Download Teams Desktop Apps | Teams| hi");
+    expectRevision(@[editable(@"see teh "), locked(@"Docs "), editable(@"\nwrld")], @"see the docs\nworld", @"see the |Docs |\nworld");
+    expectRevision(@[editable(@"ask "), locked(@"Docs "), editable(@"now")], @"ask docs now", @"ask |Docs |now");
+    expectRevision(@[locked(@"IT"), editable(@" works")], @"With it works", @"refused");
+    expectRevision(@[editable(@"see "), locked(@"Docs "), editable(@"\nmore")], @"see the docs Docs\nmore", @"see the docs |Docs |\nmore");
+    expectRevision(@[editable(@"foo"), locked(@"\t"), editable(@"bar")], @"foo, bar", @"refused");
+    expectRevision(@[locked(@"it"), editable(@" works")], @"IT it works", @"IT |it| works");
+}
+
 static void expectARevisionThatChangesALockedPieceToBeRefused(void) {
     NSArray *message = @[editable(@"see "), locked(@"teh docs"), editable(@" plese")];
     expectRevision(message, @"see the docs please", @"refused");
@@ -97,6 +108,7 @@ int main(void) {
         expectSpacesAtTheEdgeOfALockedPieceToBeOptional();
         expectAMissingSpaceBesideALockedPieceToBeFixed();
         expectSpacesInsideALockedPieceToReadAsOne();
+        expectCapitalsInALockedPieceToStay();
         expectARevisionThatChangesALockedPieceToBeRefused();
         return failures == 0 ? 0 : 1;
     }
