@@ -132,8 +132,8 @@ static void press(NSString *shortcut) {
         @"cmd": @(kCGEventFlagMaskCommand), @"shift": @(kCGEventFlagMaskShift),
     };
     NSDictionary<NSString *, NSNumber *> *keys = @{
-        @"a": @0, @"h": @4, @"v": @9, @"b": @11, @"9": @25, @"7": @26, @"8": @28, @"u": @32, @"l": @37, @"k": @40, @"n": @45,
-        @"tab": @(kTabKey), @"return": @(kReturnKey),
+        @"a": @0, @"h": @4, @"v": @9, @"b": @11, @"9": @25, @"7": @26, @"8": @28, @"u": @32, @"l": @37, @"n": @45,
+        @"tab": @(kTabKey),
     };
     NSArray<NSString *> *parts = [shortcut componentsSeparatedByString:@"+"];
     CGEventFlags flags = 0;
@@ -361,9 +361,14 @@ static void openEmptyDocument(NSString *name) {
 static void startNote(void) {
     openWith(kNotes, @[]);
     waitUntil(@"Notes has a window", ^BOOL { return valueOf(elementOf(kNotes), @"AXFocusedWindow") != nil; });
-    press(@"cmd+n");
-    waitUntil(@"Notes shows a new note", ^BOOL { return note() && noteText().length == 0; });
-    type(@"Note\n");
+    // While it starts, Notes looks like an empty note and ignores the keyboard.
+    waitUntil(@"a new note has its title", ^BOOL {
+        pressButton(@"Continue", kNotes);
+        press(@"cmd+n");
+        if (!becomesTrue(kLongestWaitForAResult, ^BOOL { return note() && noteText().length == 0; })) return NO;
+        type(@"Note\n");
+        return becomesTrue(kLongestWaitForAResult, ^BOOL { return [noteText() isEqual:@"Note\n"]; });
+    });
 }
 
 static void waitUntilTyped(NSString *text) {
@@ -397,11 +402,15 @@ static void dragAcrossCells(NSString *first, NSString *last, NSString *selected)
     if (!areCells || ![copiedText() isEqual:selected]) failCase([NSString stringWithFormat:@"  the drag selected: %@", copiedText()]);
 }
 
+static void pasteHTML(NSString *html) {
+    [clipboard() clearContents];
+    [clipboard() setString:html forType:NSPasteboardTypeHTML];
+    press(@"cmd+v");
+}
+
 // Notes mixes up the letters when a cell is typed fast.
 static void pasteTable(void) {
-    [clipboard() clearContents];
-    [clipboard() setString:@"<table><tr><td>Name<td>Status<tr><td>Teh ofice<td>Ready for teh bank</table>" forType:NSPasteboardTypeHTML];
-    press(@"cmd+v");
+    pasteHTML(@"<table><tr><td>Name<td>Status<tr><td>Teh ofice<td>Ready for teh bank</table>");
     waitUntil(@"the note has a table", ^BOOL { return elementTitled(@"Ready for teh bank", @"AXCell", note()) != nil; });
 }
 
@@ -499,15 +508,12 @@ int main(int argc, const char **argv) {
             press(@"cmd+b");
             type(@"teh report");
             press(@"cmd+b");
-            type(@" to teh ofice 🎉👍🏽");
-            press(@"shift+return");
-            type(@"on teh same day\nafter");
-            waitUntilTyped(@"after");
+            type(@" to teh ofice 🎉👍🏽\u2028on teh same day\nafter");
+            waitUntilTyped(@"\u2028on teh same day\nafter");
             selectText(@"ofice");
-            press(@"cmd+k");
-            waitUntil(@"Notes asks for a link", ^BOOL { return elementsIn(elementOf(kNotes), @"AXSheet").count > 0; });
-            type(@"https://example.com/ana\n");
-            waitUntil(@"the link is added", ^BOOL { return elementsIn(elementOf(kNotes), @"AXSheet").count == 0; });
+            // Typing an address into the window for links can crash Notes 26.
+            pasteHTML(@"<a href=\"https://example.com/ana\">ofice</a>");
+            waitUntil(@"the link is added", ^BOOL { return selectionInNote().length == 0; });
             selectInNote(noteBelowItsTitle());
             proofreadNote();
             expectNote(@"The heading\nSend the report to the office 🎉👍🏽\u2028on the same day\nafter"
