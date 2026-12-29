@@ -164,3 +164,28 @@ NSAttributedString *revisedTextStyledLike(NSAttributedString *original, NSString
     }
     return withOriginalRuns(original, revised, sourceOf);
 }
+
+void enumerateDifferences(NSString *original, NSString *revised, void (^block)(NSRange original, NSRange revised)) {
+    NSData *originalChars = charactersOf(original), *revisedChars = charactersOf(revised);
+    NSData *originalTokens = wordsAndComposedCharacters(original, originalChars);
+    NSData *revisedTokens = wordsAndComposedCharacters(revised, revisedChars);
+    Tokens before = tokensOf(originalChars, originalTokens), after = tokensOf(revisedChars, revisedTokens);
+
+    NSMutableData *keptFromData = [NSMutableData dataWithLength:after.count * sizeof(NSInteger)];
+    NSInteger *keptFrom = keptFromData.mutableBytes;
+    if (!alignByMyersDiff(before, after, keptFrom)) {
+        block(NSMakeRange(0, original.length), NSMakeRange(0, revised.length));
+        return;
+    }
+    NSUInteger originalEnd = 0, revisedEnd = 0;
+    for (NSInteger j = 0; j <= after.count; j++) {
+        if (j < after.count && keptFrom[j] == kInsertedToken) continue;
+        Token revisedToken = j < after.count ? after.tokens[j] : (Token){revised.length, 0};
+        Token originalToken = j < after.count ? before.tokens[keptFrom[j]] : (Token){original.length, 0};
+        NSRange was = NSMakeRange(originalEnd, originalToken.start - originalEnd);
+        NSRange is = NSMakeRange(revisedEnd, revisedToken.start - revisedEnd);
+        if (was.length > 0 || is.length > 0) block(was, is);
+        originalEnd = originalToken.start + originalToken.length;
+        revisedEnd = revisedToken.start + revisedToken.length;
+    }
+}

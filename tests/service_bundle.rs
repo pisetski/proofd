@@ -136,6 +136,25 @@ fn the_clipboard_service_works_without_a_selection() {
 }
 
 #[test]
+fn the_app_contains_the_agent_that_starts_it_at_login() {
+    let agent = Value::from_file(APP.join("Contents/Resources/login-agent.plist"))
+        .unwrap()
+        .into_dictionary()
+        .unwrap();
+    let info = info_plist();
+
+    assert_eq!(string(&agent, "Label"), string(&info, "CFBundleIdentifier"));
+    let host = agent["ProgramArguments"].as_array().unwrap()[0].as_string();
+    let expected = format!(
+        "APP_PATH/Contents/MacOS/{}",
+        string(&info, "CFBundleExecutable")
+    );
+    assert_eq!(host, Some(expected.as_str()));
+    let keep_alive = agent["KeepAlive"].as_dictionary().expect("KeepAlive");
+    assert_eq!(keep_alive["Crashed"].as_boolean(), Some(true));
+}
+
+#[test]
 fn installer_turns_on_the_services_by_the_names_macos_gives_them() {
     let installer = std::fs::read_to_string(repo_file("contrib/install.sh")).unwrap();
     let definitions = installer

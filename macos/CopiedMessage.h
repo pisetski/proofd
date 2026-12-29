@@ -10,6 +10,7 @@ static const NSUInteger kMostCharacters = 100000;
 @property (readonly) NSString *text;
 
 + (nullable instancetype)messageOnPasteboard:(NSPasteboard *)pasteboard;
+- (nullable NSString *)textRevisedTo:(NSString *)revised;
 - (nullable NSDictionary<NSPasteboardType, NSData *> *)pasteboardDataRevisedTo:(NSString *)revised;
 
 @end

@@ -66,6 +66,32 @@ fn selection_leaves_out_what_the_app_added() {
 }
 
 #[test]
+fn a_review_shows_what_changed_in_whole_words() {
+    compile_and_run_objc_test(&["Restyle.m", "Review.m"], "review_test");
+}
+
+#[test]
+fn a_review_card_counts_the_changes_it_shows() {
+    compile_and_run_objc_test(
+        &["Restyle.m", "Review.m", "ReviewView.m"],
+        "review_view_test",
+    );
+}
+
+#[test]
+fn only_command_c_pressed_twice_is_a_double_copy() {
+    compile_and_run_objc_test(&["DoubleCopy.m"], "double_copy_test");
+}
+
+#[test]
+fn a_review_card_closes_when_the_user_moves_on() {
+    compile_and_run_objc_test(
+        &["BusyIndicator.m", "Restyle.m", "Review.m", "ReviewView.m"],
+        "busy_indicator_test",
+    );
+}
+
+#[test]
 fn a_revision_is_split_back_into_the_pieces_of_the_message() {
     compile_and_run_objc_test(&["Pieces.m", "Restyle.m"], "pieces_test");
 }
@@ -96,7 +122,7 @@ fn a_slack_message_keeps_what_is_not_text() {
     );
 }
 
-const SERVICE_SOURCES: [&str; 9] = [
+const SERVICE_SOURCES: [&str; 10] = [
     "ChromiumCustomData.m",
     "HtmlMessage.m",
     "Pieces.m",
@@ -104,6 +130,7 @@ const SERVICE_SOURCES: [&str; 9] = [
     "ProofdProcess.m",
     "ProofreadService.m",
     "Restyle.m",
+    "Review.m",
     "Selection.m",
     "SlackMessage.m",
 ];
@@ -125,7 +152,16 @@ fn service_stops_waiting_before_the_app_does() {
 
 #[test]
 fn the_host_registers_the_service_under_the_port_in_its_info_plist() {
-    let sources = [&SERVICE_SOURCES[..], &["BusyIndicator.m", "ServiceLog.m"]].concat();
+    let sources = [
+        &SERVICE_SOURCES[..],
+        &[
+            "BusyIndicator.m",
+            "DoubleCopy.m",
+            "ReviewView.m",
+            "ServiceLog.m",
+        ],
+    ]
+    .concat();
     compile_and_run_objc_test(&sources, "service_host_test");
 }
 

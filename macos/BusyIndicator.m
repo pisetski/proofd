@@ -1,4 +1,6 @@
 #import "BusyIndicator.h"
+#import "KeyCounts.h"
+#import "ReviewView.h"
 
 static const CGFloat kLegacyIndicatorSize = 30;
 static const CGFloat kGlassIndicatorSize = 34;
@@ -11,13 +13,16 @@ static const CGFloat kBadgeRimWidth = 0.5;
 static const CGFloat kOutcomeSymbolPointSize = 13;
 static const CGFloat kReasonFontSize = 12;
 static const NSTimeInterval kCursorPollInterval = 1.0 / 60;
+static const NSTimeInterval kMovedOnPollInterval = 0.05;
 static const NSTimeInterval kFadeIn = 0.15;
 static const NSTimeInterval kCrossfade = 0.12;
 static const NSTimeInterval kFadeOut = 0.25;
 static const NSTimeInterval kSuccessHold = 0.8;
 static const NSTimeInterval kNoChangesHold = 1.5;
-static const NSTimeInterval kPasteReminderHold = 2.5;
 static const NSTimeInterval kFailureHold = 2.5;
+static const NSTimeInterval kReviewHold = 30;
+static const NSTimeInterval kGrowIntoCard = 0.22;
+static const CGFloat kCardOpacityOnGlass = 0.7;
 
 static BOOL glassAvailable(void) {
     return NSClassFromString(@"NSGlassEffectView") != nil;
@@ -71,16 +76,8 @@ static NSPanel *makeIndicatorPanel(void) {
     return panel;
 }
 
-static NSColor *appearanceColor(NSColor *light, NSColor *dark) {
-    return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
-        BOOL isDark = [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]]
-            isEqualToString:NSAppearanceNameDarkAqua];
-        return isDark ? dark : light;
-    }];
-}
-
 @interface BadgeView : NSView
-@property (nonatomic) BOOL drawsOwnBackground;
+@property (nonatomic) CGFloat backgroundOpacity;
 @end
 
 @implementation BadgeView
@@ -90,12 +87,14 @@ static NSColor *appearanceColor(NSColor *light, NSColor *dark) {
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
-    if (!self.drawsOwnBackground) return;
+    if (self.backgroundOpacity == 0) return;
     NSRect shape = NSInsetRect(self.bounds, kBadgeRimWidth / 2, kBadgeRimWidth / 2);
-    CGFloat radius = NSHeight(shape) / 2;
+    CGFloat radius = indicatorSize() / 2 - kBadgeRimWidth / 2;
     NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:shape xRadius:radius yRadius:radius];
-    [appearanceColor([NSColor whiteColor], [NSColor colorWithWhite:0.2 alpha:1]) setFill];
+    CGFloat opacity = self.backgroundOpacity;
+    [appearanceColor([NSColor colorWithWhite:1 alpha:opacity], [NSColor colorWithWhite:0.2 alpha:opacity]) setFill];
     [capsule fill];
+    if (opacity < 1) return;
     capsule.lineWidth = kBadgeRimWidth;
     [appearanceColor([NSColor colorWithWhite:0 alpha:0.12], [NSColor colorWithWhite:1 alpha:0.16]) setStroke];
     [capsule stroke];
@@ -173,6 +172,9 @@ static void bounceIfAvailable(NSImageView *symbol) {
     BadgeView *_badge;
     NSProgressIndicator *_spinner;
     NSTimer *_cursorPoll;
+    id _clickMonitor;
+    id _appSwitchObserver;
+    NSTimer *_movedOnPoll;
     BOOL _closed;
 }
 
@@ -188,7 +190,7 @@ static __weak CursorBusyIndicator *visibleIndicator;
     _spinner = makeSpinner();
     [_badge addSubview:_spinner];
     _glass = makeGlassHosting(_badge);
-    _badge.drawsOwnBackground = _glass == nil;
+    _badge.backgroundOpacity = _glass ? 0 : 1;
     _panel.contentView = _glass ?: _badge;
     [_spinner startAnimation:nil];
     [self redisplayAndRecomputeShadow];
@@ -226,16 +228,59 @@ static __weak CursorBusyIndicator *visibleIndicator;
     [self showOutcome:makeOutcomeSymbol(YES) reason:nil holdFor:kSuccessHold];
 }
 
-- (void)finishWithPasteReminder {
-    [self showOutcome:makeOutcomeSymbol(YES) reason:makeReasonLabel(@"Press ⌘V") holdFor:kPasteReminderHold];
-}
-
 - (void)finishWithNoChanges {
     [self showOutcome:makeOutcomeSymbol(YES) reason:makeReasonLabel(@"No changes") holdFor:kNoChangesHold];
 }
 
 - (void)finishWithFailure:(NSString *)reason {
     [self showOutcome:makeOutcomeSymbol(NO) reason:makeReasonLabel(reason) holdFor:kFailureHold];
+}
+
+- (void)finishWithReview:(NSArray<Stretch *> *)review {
+    if (_closed) return;
+    [_cursorPoll invalidate];
+    if (_glass) {
+        setGlassStyle(_glass, kGlassStyleRegular);
+        _badge.backgroundOpacity = kCardOpacityOnGlass;
+    }
+    [self growIntoCardHolding:[[ReviewView alloc] initWithReview:review]];
+    [self closeWhenTheUserMovesOn];
+    [self fadeOutAfter:kReviewHold];
+}
+
+- (void)growIntoCardHolding:(ReviewView *)card {
+    NSRect grown = {indicatorOriginNearCursor(card.frame.size), card.frame.size};
+    [card setFrameOrigin:NSMakePoint(0, NSHeight(_badge.frame) - NSHeight(card.frame))];
+    card.autoresizingMask = NSViewMaxXMargin | NSViewMinYMargin;
+    card.alphaValue = 0;
+    [_badge addSubview:card];
+    [self crossfadeSpinnerInto:@[card]];
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = shouldAnimateMotion() ? kGrowIntoCard : 0;
+        [self->_panel.animator setFrame:grown display:YES];
+    } completionHandler:^{
+        [self redisplayAndRecomputeShadow];
+    }];
+}
+
+// macOS reports clicks in other apps without a permission, but only the number of key presses, like the ⌘V that pastes.
+- (void)closeWhenTheUserMovesOn {
+    __weak CursorBusyIndicator *indicator = self;
+    uint32_t presses = keyCounts().presses;
+    NSInteger changeCount = [NSPasteboard generalPasteboard].changeCount;
+    _movedOnPoll = [NSTimer scheduledTimerWithTimeInterval:kMovedOnPollInterval repeats:YES block:^(NSTimer *timer) {
+        if (keyCounts().presses == presses && [NSPasteboard generalPasteboard].changeCount == changeCount) return;
+        [timer invalidate];
+        [indicator fadeOutAndClose];
+    }];
+    _clickMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
+                                                           handler:^(NSEvent *event) {
+        [indicator fadeOutAndClose];
+    }];
+    _appSwitchObserver = [[[NSWorkspace sharedWorkspace] notificationCenter]
+        addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:nil usingBlock:^(NSNotification *notification) {
+        [indicator fadeOutAndClose];
+    }];
 }
 
 - (void)showOutcome:(NSImageView *)symbol reason:(nullable NSTextField *)reason holdFor:(NSTimeInterval)hold {
@@ -254,6 +299,10 @@ static __weak CursorBusyIndicator *visibleIndicator;
     [self crossfadeSpinnerInto:incoming];
     if (shouldAnimateMotion()) bounceIfAvailable(symbol);
 
+    [self fadeOutAfter:hold];
+}
+
+- (void)fadeOutAfter:(NSTimeInterval)hold {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(hold * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [self fadeOutAndClose];
     });
@@ -290,6 +339,11 @@ static __weak CursorBusyIndicator *visibleIndicator;
     _closed = YES;
     [_cursorPoll invalidate];
     [_panel close];
+    if (_clickMonitor) [NSEvent removeMonitor:_clickMonitor];
+    if (_appSwitchObserver) [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:_appSwitchObserver];
+    _clickMonitor = nil;
+    _appSwitchObserver = nil;
+    [_movedOnPoll invalidate];
 }
 
 @end

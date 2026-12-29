@@ -35,6 +35,9 @@ const LSREGISTER: &str =
 const PROOFD_IN_APP: &str = "Contents/MacOS/proofd";
 const PLIST_IN_APP: &str = "Contents/Info.plist";
 const NEW_PLIST: &str = include_str!("../macos/Info.plist");
+const LOGIN_AGENT_IN_APP: &str = "Contents/Resources/login-agent.plist";
+const NEW_LOGIN_AGENT: &str = include_str!("../macos/login-agent.plist");
+const LOGIN_AGENT: &str = "Library/LaunchAgents/io.github.pisetski.proofd.plist";
 const NEW_PROOFD: &str = "#!/bin/sh\necho new proofd\n";
 const MENU: &str = "Which model should proofd use?";
 const LOCAL_MODEL: &str = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M";
@@ -127,6 +130,7 @@ impl Installer {
             &format!(r#"case "$*" in "-fsSL {RELEASE_URL} -o "*) cp "$HOME/release.tar.gz" "$4" ;; *) exit 7 ;; esac"#),
         );
         installer.add_command("pkill", "exit 1");
+        installer.add_command("launchctl", r#"echo "$*" >> "$HOME/launchctl-calls""#);
         installer.add_command(
             "defaults",
             r#"[ "$1" = write ] || exit 1
@@ -512,6 +516,89 @@ fn a_service_the_release_lacks_is_left_out() {
     assert!(installer.service_settings(CLIPBOARD_SERVICE).is_none());
     let output = String::from_utf8_lossy(&out.stdout);
     assert!(!output.contains("Control-Shift-Period"), "{output}");
+}
+
+#[test]
+fn the_host_starts_now_and_at_each_login() {
+    let installer = Installer::with_release(&[(LOGIN_AGENT_IN_APP, NEW_LOGIN_AGENT)]);
+
+    let out = installer.install();
+
+    assert!(out.status.success(), "{out:?}");
+    let agent = plist::Value::from_file(installer.path(LOGIN_AGENT))
+        .unwrap()
+        .into_dictionary()
+        .unwrap();
+    let host = installer.path("Applications/proofd.app/Contents/MacOS/proofd-service-host");
+    let arguments = agent["ProgramArguments"].as_array().unwrap();
+    assert_eq!(arguments.len(), 1);
+    assert_eq!(arguments[0].as_string(), host.to_str());
+    assert_eq!(agent["RunAtLoad"].as_boolean(), Some(true));
+    let calls = std::fs::read_to_string(installer.path("launchctl-calls")).unwrap();
+    let calls: Vec<&str> = calls.lines().collect();
+    let label = agent["Label"].as_string().unwrap();
+    assert!(
+        calls[0].starts_with("bootout gui/") && calls[0].ends_with(&format!("/{label}")),
+        "{calls:?}"
+    );
+    assert!(
+        calls[1].starts_with("bootstrap gui/") && calls[1].ends_with(LOGIN_AGENT),
+        "{calls:?}"
+    );
+    let output = String::from_utf8_lossy(&out.stdout);
+    assert!(output.contains("press C twice"), "{output}");
+
+    let again = installer.install();
+
+    let output = String::from_utf8_lossy(&again.stdout);
+    assert!(!output.contains("press C twice"), "{output}");
+}
+
+#[test]
+fn an_agent_that_cannot_start_does_not_stop_the_installer() {
+    let installer = Installer::with_release(&[(LOGIN_AGENT_IN_APP, NEW_LOGIN_AGENT)]);
+    installer.add_command("launchctl", "exit 5");
+
+    let out = installer.install();
+
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("Login Items"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_login_folder_that_cannot_be_written_does_not_stop_the_installer() {
+    let installer = Installer::with_release(&[(LOGIN_AGENT_IN_APP, NEW_LOGIN_AGENT)]);
+    let folder = installer.path("Library/LaunchAgents");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let out = installer.install();
+
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let output = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        output.contains("couldn't start in the background"),
+        "{output}"
+    );
+    assert!(output.contains(NO_CHOICE), "{output}");
+    assert!(!output.contains("press C twice"), "{output}");
+}
+
+#[test]
+fn a_release_without_a_login_agent_adds_none() {
+    let installer = Installer::with_release(&[(PLIST_IN_APP, NEW_PLIST)]);
+
+    let out = installer.install();
+
+    assert!(out.status.success(), "{out:?}");
+    assert!(!installer.path(LOGIN_AGENT).exists());
+    assert!(!installer.path("launchctl-calls").exists());
+    let output = String::from_utf8_lossy(&out.stdout);
+    assert!(!output.contains("press C twice"), "{output}");
 }
 
 #[test]

@@ -3,6 +3,7 @@ SERVICE_LOG_PREDICATE := process == "proofd-service-host" AND (messageType == er
 
 APP_PATH := $(HOME)/Applications/proofd.app
 CLI_LINK := $(HOME)/.local/bin/proofd
+LOGIN_AGENT := $(HOME)/Library/LaunchAgents/io.github.pisetski.proofd.plist
 CACHE_DIR := $(HOME)/Library/Caches/proofd
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
@@ -16,6 +17,8 @@ install:
 
 # Config and logs stay; remove ~/.config/proofd and $(SERVICE_LOG) by hand if wanted.
 uninstall:
+	launchctl bootout "gui/$$(id -u)/io.github.pisetski.proofd" 2>/dev/null || true
+	rm -f "$(LOGIN_AGENT)"
 	pkill -f "$(APP_PATH)/Contents/MacOS/proofd-service-host" || true
 	"$(LSREGISTER)" -u "$(APP_PATH)" || true
 	rm -rf "$(APP_PATH)" "$(CACHE_DIR)"

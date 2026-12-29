@@ -21,7 +21,7 @@ trap 'rm -rf "$BUILD_DIR"' EXIT
 
 APP="$BUILD_DIR/$APP_NAME"
 BIN_DIR="$APP/Contents/MacOS"
-mkdir -p "$BIN_DIR"
+mkdir -p "$BIN_DIR" "$APP/Contents/Resources"
 
 clang "$SCRIPT_DIR"/*.m \
     -o "$BIN_DIR/proofd-service-host" \
@@ -32,6 +32,7 @@ clang "$SCRIPT_DIR"/*.m \
     -mmacosx-version-min=13.0
 cp "$PROOFD_BIN" "$BIN_DIR/proofd"
 cp "$SCRIPT_DIR/Info.plist" "$APP/Contents/Info.plist"
+cp "$SCRIPT_DIR/login-agent.plist" "$APP/Contents/Resources/login-agent.plist"
 
 # codesign reports every signature it replaces, even when all is well.
 sign() {

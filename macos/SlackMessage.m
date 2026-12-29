@@ -224,6 +224,10 @@ static NSString *plainTextOfOps(NSArray<NSDictionary *> *ops) {
     return [plain stringByReplacingOccurrencesOfString:kUnknownObject withString:@""];
 }
 
+- (NSString *)textRevisedTo:(NSString *)revised {
+    return [textsOfPiecesRevisedTo(_pieces, revised) componentsJoinedByString:@""];
+}
+
 - (NSDictionary<NSPasteboardType, NSData *> *)pasteboardDataRevisedTo:(NSString *)revised {
     NSArray<NSString *> *texts = textsOfPiecesRevisedTo(_pieces, revised);
     if (!texts) return nil;

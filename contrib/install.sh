@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Installs proofd.app to ~/Applications, links its proofd CLI into ~/.local/bin and
-# turns on its services in the Services menu. Asks which model to use unless there is
+# Installs proofd.app to ~/Applications, links its proofd CLI into ~/.local/bin,
+# starts it at login and turns on its services in the Services menu. Asks which model to use unless there is
 # a config already. Safe to re-run to update.
 # Downloads the latest release, or builds this checkout when given --from-source.
 set -euo pipefail
 
 APP_PATH="$HOME/Applications/proofd.app"
 CLI_LINK="$HOME/.local/bin/proofd"
+LOGIN_AGENT="$HOME/Library/LaunchAgents/io.github.pisetski.proofd.plist"
 RELEASE_URL="https://github.com/pisetski/proofd/releases/latest/download/proofd-$(uname -m).tar.gz"
 SELECTION_SERVICE="io.github.pisetski.proofd - Proofread Selection - proofreadService"
 CLIPBOARD_SERVICE="io.github.pisetski.proofd - Proofread Clipboard - proofreadClipboardService"
@@ -55,6 +56,14 @@ turn_on_service() {
             <key>ServicesMenu</key><true/>
         </dict>
     </dict>'
+}
+
+# The host has to run all the time to notice a double copy.
+start_at_login() {
+    mkdir -p "$(dirname "$LOGIN_AGENT")" &&
+        sed "s|APP_PATH|$APP_PATH|" "$1" >"$LOGIN_AGENT" &&
+        { launchctl bootout "gui/$UID/$(basename "$LOGIN_AGENT" .plist)" 2>/dev/null || true; } &&
+        launchctl bootstrap "gui/$UID" "$LOGIN_AGENT" 2>/dev/null
 }
 
 # Leaves out XDG_CONFIG_HOME: the Services menu doesn't see variables set in a shell.
@@ -193,6 +202,15 @@ main() {
         turn_on_service "$CLIPBOARD_SERVICE" '^$.'
     fi
 
+    local agent_in_app="$APP_PATH/Contents/Resources/login-agent.plist" is_new_at_login=false
+    if [[ -e "$agent_in_app" ]]; then
+        [[ -e "$LOGIN_AGENT" ]] || is_new_at_login=true
+        if ! start_at_login "$agent_in_app"; then
+            is_new_at_login=false
+            echo "proofd couldn't start in the background. Allow it in System Settings > General > Login Items."
+        fi
+    fi
+
     set_up_model
 
     echo
@@ -203,7 +221,10 @@ main() {
         echo "To change the shortcut, go to System Settings > Keyboard > Keyboard Shortcuts > Services > Text."
     fi
     if "$turned_on_clipboard"; then
-        echo "To keep links and emoji in Slack or Teams, cut the message, press Control-Shift-Period, and paste."
+        echo "To keep links and emoji in Slack or Teams, copy the message, press Control-Shift-Period, and paste."
+    fi
+    if "$is_new_at_login"; then
+        echo "Or select the message, hold Command, and press C twice. Check the changes, then press V."
     fi
     if ! "$had_selection_settings" || "$turned_on_clipboard"; then
         echo "Restart open apps first."

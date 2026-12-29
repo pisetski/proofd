@@ -165,6 +165,7 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
 
 @implementation ProofreadService {
     NSPasteboard *_clipboard;
+    BOOL _isProofreading;
 }
 
 - (instancetype)init {
@@ -178,6 +179,13 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
 }
 
 - (void)proofreadService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
+    BOOL wasProofreading = _isProofreading;
+    _isProofreading = YES;
+    [self proofreadSelectionOn:pasteboard error:error];
+    _isProofreading = wasProofreading;
+}
+
+- (void)proofreadSelectionOn:(NSPasteboard *)pasteboard error:(NSString **)error {
     Selection *selection = selectionOnPasteboard(pasteboard);
     if (!selection) {
         serviceLog(@"No text on pasteboard");
@@ -210,20 +218,42 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
 
 - (void)proofreadClipboardService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
     giveFocusBack();
+    NSString *serviceError = [self proofreadClipboard];
+    if (error && serviceError) *error = serviceError;
+}
+
+- (void)proofreadDoubleCopy {
+    NSArray<NSPasteboardType> *types = _clipboard.types;
+    BOOL holdsText = [types containsObject:NSPasteboardTypeString] && ![types containsObject:NSPasteboardTypeFileURL];
+    if (holdsText && !_isProofreading) [self proofreadClipboard];
+}
+
+- (NSString *)proofreadClipboard {
+    BOOL wasProofreading = _isProofreading;
+    _isProofreading = YES;
     CursorBusyIndicator *busyIndicator = [[CursorBusyIndicator alloc] init];
     ProofreadFailure *failure = nil;
-    if ([self fixClipboardOrFail:&failure]) {
-        [busyIndicator finishWithPasteReminder];
-        return;
+    NSArray<Stretch *> *review = nil;
+    NSDictionary<NSPasteboardType, NSData *> *fixed = [self fixedClipboardWithReview:&review orFailure:&failure];
+    _isProofreading = wasProofreading;
+    if (fixed) {
+        [_clipboard clearContents];
+        [fixed enumerateKeysAndObjectsUsingBlock:^(NSPasteboardType type, NSData *data, BOOL *stop) {
+            [self->_clipboard setData:data forType:type];
+        }];
+        _changeCountOfRevision = _clipboard.changeCount;
+        [busyIndicator finishWithReview:review];
+        return nil;
     }
     if (failure) [busyIndicator finishWithFailure:failure.pillReason];
     else [busyIndicator finishWithNoChanges];
-    if (error) *error = failure ? failure.serviceError : @"Nothing to fix";
+    return failure ? failure.serviceError : @"Nothing to fix";
 }
 
-- (BOOL)fixClipboardOrFail:(ProofreadFailure **)failure {
+- (NSDictionary<NSPasteboardType, NSData *> *)fixedClipboardWithReview:(NSArray<Stretch *> **)review
+                                                             orFailure:(ProofreadFailure **)failure {
     NSInteger copied = _clipboard.changeCount;
-    if ((*failure = refusalToRead(_clipboard))) return NO;
+    if ((*failure = refusalToRead(_clipboard))) return nil;
 
     BOOL isUnsupported = holdsAnyOf(@[NSPasteboardTypeRTF, NSPasteboardTypeRTFD, kSafariCustomDataType, kFirefoxCustomDataType, kWebCustomFormatsType], _clipboard);
     id<CopiedMessage> message = isUnsupported ? nil : copiedMessageOn(_clipboard);
@@ -232,45 +262,40 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
     if (!message && (isUnsupported || holdsMore)) {
         serviceLog(@"Unsupported clipboard format: %@", [_clipboard.types componentsJoinedByString:@", "]);
         *failure = [ProofreadFailure failureWithPillReason:@"Unsupported format" serviceError:@"proofd can't keep the formatting"];
-        return NO;
+        return nil;
     }
     Selection *copiedText = [Selection selectionWithPlainCopy:[_clipboard stringForType:NSPasteboardTypeString] richCopy:nil];
     if (!message && copiedText.containsAttachment) {
         *failure = [ProofreadFailure failureWithPillReason:kAttachmentPillReason serviceError:@"The clipboard holds an image"];
-        return NO;
+        return nil;
     }
     NSString *text = message ? message.text : copiedText.text;
     if ([text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length == 0) {
         *failure = [ProofreadFailure failureWithPillReason:@"No text copied" serviceError:@"No text to proofread"];
-        return NO;
+        return nil;
     }
 
     if (text.length > kMostCharacters) {
         *failure = [ProofreadFailure failureWithPillReason:pillReasonForExitStatus(81) serviceError:@"The clipboard holds too much text"];
-        return NO;
+        return nil;
     }
 
-    NSString *revised = revisedByBundledProofd(text, failure);
-    if (!revised || [revised isEqualToString:text]) return NO;
-    NSDictionary<NSPasteboardType, NSData *> *messageData = [message pasteboardDataRevisedTo:revised];
-    if (message && !messageData) {
+    NSString *reply = revisedByBundledProofd(text, failure);
+    if (!reply) return nil;
+    NSString *revised = message ? [message textRevisedTo:reply] : reply;
+    if (!revised) {
         serviceLog(@"The reply changed a link, a mention, an emoji, or code");
         *failure = [ProofreadFailure failureWithPillReason:@"Unexpected reply" serviceError:@"The reply changed more than text"];
-        return NO;
+        return nil;
     }
+    if ([revised isEqualToString:text]) return nil;
     if (_clipboard.changeCount != copied) {
         *failure = [ProofreadFailure failureWithPillReason:@"Clipboard changed" serviceError:@"Something else was copied"];
-        return NO;
+        return nil;
     }
-    if (messageData) {
-        [_clipboard clearContents];
-        [messageData enumerateKeysAndObjectsUsingBlock:^(NSPasteboardType type, NSData *data, BOOL *stop) {
-            [self->_clipboard setData:data forType:type];
-        }];
-    } else {
-        writeRevision(_clipboard, revised, nil);
-    }
-    return YES;
+    *review = stretchesBetween(text, revised);
+    return message ? [message pasteboardDataRevisedTo:reply]
+                   : @{NSPasteboardTypeString: [revised dataUsingEncoding:NSUTF8StringEncoding]};
 }
 
 @end

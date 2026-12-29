@@ -626,6 +626,10 @@ static NSUInteger spacesAtTheEndOf(NSString *text) {
     return html;
 }
 
+- (NSString *)textRevisedTo:(NSString *)revised {
+    return [textsOfPiecesRevisedTo(_pieces, revised) componentsJoinedByString:@""];
+}
+
 - (NSDictionary<NSPasteboardType, NSData *> *)pasteboardDataRevisedTo:(NSString *)revised {
     NSArray<NSString *> *texts = textsOfPiecesRevisedTo(_pieces, revised);
     if (!texts) return nil;

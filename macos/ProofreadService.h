@@ -14,6 +14,10 @@ NS_ASSUME_NONNULL_BEGIN
                          userData:(nullable NSString *)userData
                             error:(NSString *_Nullable *_Nullable)error;
 
+- (void)proofreadDoubleCopy;
+
+@property (readonly) NSInteger changeCountOfRevision;
+
 @end
 
 NS_ASSUME_NONNULL_END
