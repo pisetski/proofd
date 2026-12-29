@@ -137,20 +137,26 @@ rewriter: [the reply check](#how-it-checks-a-reply) still applies.
 
 ## Proofread the clipboard
 
-Slack gives the Services menu only plain text, so **Proofread Selection** loses links,
-mentions, and emoji there. **Proofread Clipboard** keeps them:
+Slack, Teams, and browsers like Chrome give the Services menu only plain text, so
+**Proofread Selection** loses links, mentions, and emoji there. **Proofread Clipboard**
+keeps them:
 
-1. Select the message and press <kbd>Command</kbd> <kbd>C</kbd>.
+1. Select the message and press <kbd>Command</kbd> <kbd>X</kbd>.
 2. Press <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>.</kbd>, or choose **Services ›
    Proofread Clipboard** in the app's menu.
 3. When the badge says **Press ⌘V**, press <kbd>Command</kbd> <kbd>V</kbd>.
 
-proofd corrects the text and leaves links, mentions, emoji, and code as they are. If it
-can't, it leaves the clipboard alone.
+If the badge says anything else, the clipboard still has your message, so
+<kbd>Command</kbd> <kbd>V</kbd> puts it back.
 
-It works with Slack messages and plain text. For apps like Notes and Mail, use **Proofread
-Selection**, which keeps their formatting. proofd won't read a password that a password
-manager marked as one.
+<kbd>Command</kbd> <kbd>C</kbd> works too, but if you paste over a selected message that
+has a link, Teams can stretch the link over the text before it. That happens without
+proofd as well.
+
+proofd corrects the text and leaves links, mentions, emoji, images, code, and quoted
+messages as they are. If it can't, it leaves the clipboard alone. For apps like Notes and
+Mail, use **Proofread Selection**, which keeps their formatting. proofd won't read a
+password that a password manager marked as one.
 
 ## Troubleshooting
 

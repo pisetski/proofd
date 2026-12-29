@@ -2,6 +2,7 @@
 #import "BusyIndicator.h"
 #import "ChromiumCustomData.h"
 #import "PillReason.h"
+#import "HtmlMessage.h"
 #import "ProofdProcess.h"
 #import "Restyle.h"
 #import "Selection.h"
@@ -123,8 +124,12 @@ static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *
     if (error) *error = reason;
 }
 
-static BOOL holdsFormattingItCannotKeep(NSPasteboard *clipboard) {
-    return [clipboard availableTypeFromArray:@[NSPasteboardTypeHTML, NSPasteboardTypeRTF, NSPasteboardTypeRTFD, kChromiumCustomDataType]] != nil;
+static BOOL holdsAnyOf(NSArray<NSPasteboardType> *types, NSPasteboard *clipboard) {
+    return [clipboard availableTypeFromArray:types] != nil;
+}
+
+static id<CopiedMessage> copiedMessageOn(NSPasteboard *clipboard) {
+    return [SlackMessage messageOnPasteboard:clipboard] ?: [HtmlMessage messageOnPasteboard:clipboard];
 }
 
 static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
@@ -203,8 +208,9 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
     NSInteger copied = _clipboard.changeCount;
     if ((*failure = refusalToRead(_clipboard))) return NO;
 
-    SlackMessage *message = [SlackMessage messageOnPasteboard:_clipboard];
-    if (!message && holdsFormattingItCannotKeep(_clipboard)) {
+    BOOL isRichText = holdsAnyOf(@[NSPasteboardTypeRTF, NSPasteboardTypeRTFD], _clipboard);
+    id<CopiedMessage> message = isRichText ? nil : copiedMessageOn(_clipboard);
+    if (!message && (isRichText || holdsAnyOf(@[NSPasteboardTypeHTML, kChromiumCustomDataType], _clipboard))) {
         serviceLog(@"Unsupported clipboard format: %@", [_clipboard.types componentsJoinedByString:@", "]);
         *failure = [ProofreadFailure failureWithPillReason:@"Unsupported format" serviceError:@"proofd can't keep the formatting"];
         return NO;
@@ -215,7 +221,7 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
         return NO;
     }
     NSString *text = message ? message.text : copiedText.text;
-    if (text.length == 0) {
+    if ([text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length == 0) {
         *failure = [ProofreadFailure failureWithPillReason:@"No text copied" serviceError:@"No text to proofread"];
         return NO;
     }

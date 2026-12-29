@@ -43,7 +43,8 @@ Always read the result. A model can miss an error or change the meaning, and pro
 can't catch a small change, like a dropped "not". In most apps, <kbd>Command</kbd>
 <kbd>Z</kbd> undoes it.
 
-In Slack, that loses links, mentions, and emoji. To keep them, copy the message, press
+In Slack and Teams, that loses links, mentions, and emoji. To keep them,
+[proofread the clipboard](docs/guide.md#proofread-the-clipboard): cut the message, press
 <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>.</kbd>, and paste when the badge says so.
 
 To change the shortcuts, go to **System Settings › Keyboard › Keyboard Shortcuts ›
@@ -88,8 +89,8 @@ account. It never signs in for you, and the provider's terms and usage limits ap
 
 - proofd works only in apps that support the macOS Services menu.
 - Chrome, Edge, Slack, Teams, and other Chromium-based apps share only plain text, and
-  so does Firefox. Links and mixed styles are lost there, except in Slack with
-  [Proofread Clipboard](docs/guide.md#proofread-the-clipboard).
+  so does Firefox. To keep links and mixed styles there,
+  [proofread the clipboard](docs/guide.md#proofread-the-clipboard).
 - A selection can have up to 4,000 characters. Qwen3 4B needs about 21 seconds for that on
   an M1 Pro, and proofd stops at 25. On a slower Mac, select less. With a faster model, you
   can [raise the limit](docs/guide.md#change-the-settings).

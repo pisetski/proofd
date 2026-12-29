@@ -61,3 +61,12 @@ NSData *encodedChromiumCustomData(NSDictionary<NSString *, NSString *> *entries)
     [data appendData:payload];
     return data;
 }
+
+NSDictionary<NSPasteboardType, NSData *> *chromiumMetadataOn(NSPasteboard *pasteboard) {
+    NSMutableDictionary<NSPasteboardType, NSData *> *metadata = [NSMutableDictionary dictionary];
+    for (NSPasteboardType type in pasteboard.types) {
+        BOOL isMetadata = [type hasPrefix:@"org.chromium."] && ![type isEqualToString:kChromiumCustomDataType];
+        if (isMetadata) metadata[type] = [pasteboard dataForType:type];
+    }
+    return metadata;
+}

@@ -1,14 +1,4 @@
-#import <AppKit/AppKit.h>
+#import "CopiedMessage.h"
 
-NS_ASSUME_NONNULL_BEGIN
-
-@interface SlackMessage : NSObject
-
-@property (readonly) NSString *text;
-
-+ (nullable instancetype)messageOnPasteboard:(NSPasteboard *)pasteboard;
-- (nullable NSDictionary<NSPasteboardType, NSData *> *)pasteboardDataRevisedTo:(NSString *)revised;
-
+@interface SlackMessage : NSObject <CopiedMessage>
 @end
-
-NS_ASSUME_NONNULL_END

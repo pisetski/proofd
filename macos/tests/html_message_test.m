@@ -1,0 +1,200 @@
+#import "../ChromiumCustomData.h"
+#import "../HtmlMessage.h"
+#import "Expect.h"
+
+static NSString *const kTeamsLink = @"<a href=\"https://a.com/teh\" itemtype=\"http://schema.skype.com/HyperLink\" title=\"helo\">Teh docs</a>";
+static NSString *const kTeamsEmoji = @"<readonly contenteditable=\"false\" title=\"Smile\" itemid=\"smile\" itemtype=\"http://schema.skype.com/Emoji\" "
+                                     @"itemscope=\"🙂\"><img src=\"https://a.com/50_f.png?v=v83\" alt=\"Smile\" width=\"20px\"></readonly>";
+
+static NSPasteboard *copyOf(NSString *html) {
+    NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+    [pasteboard clearContents];
+    [pasteboard setString:html forType:NSPasteboardTypeHTML];
+    [pasteboard setString:@"old plain text" forType:NSPasteboardTypeString];
+    [pasteboard setData:encodedChromiumCustomData(@{@"public.utf8-plain-text": @"old"}) forType:kChromiumCustomDataType];
+    [pasteboard setString:@"https://teams.live.com/v2/" forType:@"org.chromium.source-url"];
+    return pasteboard;
+}
+
+static HtmlMessage *messageIn(NSString *html) {
+    NSPasteboard *pasteboard = copyOf(html);
+    HtmlMessage *message = [HtmlMessage messageOnPasteboard:pasteboard];
+    [pasteboard releaseGlobally];
+    return message;
+}
+
+static NSString *stringIn(NSDictionary<NSPasteboardType, NSData *> *data, NSPasteboardType type) {
+    return data[type] ? [[NSString alloc] initWithData:data[type] encoding:NSUTF8StringEncoding] : nil;
+}
+
+static void expectRevised(NSString *html, NSString *text, NSString *revised, NSString *revisedHtml) {
+    HtmlMessage *message = messageIn(html);
+    expect([message.text isEqualToString:text], [NSString stringWithFormat:@"%@ reads as \"%@\", expected \"%@\"", html, message.text, text]);
+    if (![message.text isEqualToString:text]) return;
+    NSString *got = stringIn([message pasteboardDataRevisedTo:revised], NSPasteboardTypeHTML);
+    expect([got isEqualToString:revisedHtml], [NSString stringWithFormat:@"\"%@\" gives %@, expected %@", revised, got, revisedHtml]);
+}
+
+static void expectRead(NSString *html, NSString *text) {
+    expectRevised(html, text, text, html);
+}
+
+static void expectRefused(NSString *html, NSString *revised) {
+    NSDictionary *data = [messageIn(html) pasteboardDataRevisedTo:revised];
+    expect(data == nil, [NSString stringWithFormat:@"%@ to \"%@\" is refused, got %@", html, revised, stringIn(data, NSPasteboardTypeHTML)]);
+}
+
+static void expectATeamsMessageToKeepItsLinkAndEmoji(void) {
+    NSString *format = @"<meta charset='utf-8'><span data-teams=\"true\">%@ %@ %@ \u2060%@&nbsp;%@</span>";
+    NSString *html = [NSString stringWithFormat:format, @"helo", kTeamsLink, @"wrld", kTeamsEmoji, @"hi"];
+    expectRevised(html, @"helo Teh docs wrld 🙂 hi", @"hello Teh docs world 🙂 hi",
+                  [NSString stringWithFormat:format, @"hello", kTeamsLink, @"world", kTeamsEmoji, @"hi"]);
+    expectRefused(html, @"hello The docs world 🙂 hi");
+    expectRefused(html, @"hello Teh docs world hi");
+}
+
+static void expectTextAddedBesideALinkToStayOutOfIt(void) {
+    expectRevised(@"<p>see <a href=\"x\">docs</a></p><p>ok</p>", @"see docs\nok", @"See docs.\nOK",
+                  @"<p>See <a href=\"x\">docs</a>.</p><p>OK</p>");
+    expectRevised(@"<p>hi</p><p><a href=\"x\">docs</a> here</p>", @"hi\ndocs here", @"hi\nThe docs here",
+                  @"<p>hi</p><p>The <a href=\"x\">docs</a> here</p>");
+    expectRevised(@"<p><a href=\"x\">docs</a> here</p>", @"docs here", @"The docs here", @"<p>The <a href=\"x\">docs</a> here</p>");
+}
+
+static void expectAnythingButTextToBeLocked(void) {
+    expectRefused(@"run <code>mkae</code>", @"run `make`");
+    expectRead(@"run <code>mkae</code>", @"run `mkae`");
+    expectRevised(@"<p>helo</p><pre itemid=\"codeBlock\"><code>teh code\nadn more</code></pre><p>wrld</p>", @"helo\n\nwrld", @"hello\n\nworld",
+                  @"<p>hello</p><pre itemid=\"codeBlock\"><code>teh code\nadn more</code></pre><p>world</p>");
+    expectRead(@"<blockquote itemtype=\"http://schema.skype.com/Reply\"><p>teh quote</p></blockquote><p>ok</p>", @"ok");
+    expectRead(@"a<pre>teh</pre>b", @"a\n\nb");
+    expectRefused(@"hi <span itemtype=\"http://schema.skype.com/Mention\" itemid=\"0\">Jon Smtih</span>", @"hi Jon Smith");
+    expectRefused(@"hi <span contenteditable=\"false\">Jon Smtih</span>", @"hi Jon Smith");
+    expectRefused(@"hi <at-mention>Jon Smtih</at-mention>", @"hi Jon Smith");
+    expectRevised(@"loook <img alt=\"image\" src=\"x\"> ok", @"loook ok", @"look ok", @"look <img alt=\"image\" src=\"x\"> ok");
+    expectRead(@"yes <img alt='😀' src=x>", @"yes 😀");
+    expectRead(@"<at-mention>a <at-mention>b</at-mention> c</at-mention> d", @"a b c d");
+    expectRefused(@"<p>one</p><p>two</p>", @"one two");
+}
+
+static void expectStylesToStay(void) {
+    expectRevised(@"<p>a <b>helo</b> <i>wrld</i></p>", @"a helo wrld", @"a hello world", @"<p>a <b>hello</b> <i>world</i></p>");
+}
+
+static void expectLinesToReadAsTheyLook(void) {
+    expectRead(@"<p>a</p><p>b</p>", @"a\nb");
+    expectRead(@"<div>a<br></div><div>b</div>", @"a\nb");
+    expectRead(@"<p>a </p><p>b&nbsp;\n</p><p><b>c</b> </p><p>d</p>", @"a\nb\nc\nd");
+    expectRead(@"a<br/><br>b", @"a\n\nb");
+    expectRead(@"<br>a", @"a");
+    expectRead(@"<p>a</p><p>&nbsp;<b>x</b></p>", @"a\nx");
+    expectRead(@"<p>a</p><p><img src=x></p><p>b</p>", @"a\n\nb");
+    expectRead(@"<div style=\"white-space: pre\">a\n  b</div>", @"a\n  b");
+    expectRead(@"<p>a</p><p>&nbsp;</p><p>b</p>", @"a\n\nb");
+    expectRead(@"<p>a</p><p><br></p><p>b</p><p><br></p>", @"a\n\nb");
+    expectRead(@"<ul>\n  <li>a</li>\n  <li>b\n c</li>\n</ul>", @"a\nb c");
+    expectRead(@"<div style=\"white-space: pre-wrap\">a\nb</div>", @"a\nb");
+    expectRevised(@"<div style=\"white-space:pre-wrap\">helo\nb</div>", @"helo\nb", @"hello\nb",
+                  @"<div style=\"white-space:pre-wrap\">hello\nb</div>");
+}
+
+static void expectSpecialCharactersToStayEscaped(void) {
+    expectRevised(@"a &amp; b &lt;c&gt; helo&nbsp;x &#39;y&#x27;", @"a & b <c> helo x 'y'", @"a & b <c> hello x 'y'",
+                  @"a &amp; b &lt;c&gt; hello&nbsp;x &#39;y&#x27;");
+    expectRevised(@"R D and x", @"R D and x", @"R&D and <x>", @"R&amp;D and &lt;x&gt;");
+    expectRead(@"a & b < c &nope d", @"a & b < c &nope d");
+    expectRead(@"<b title=\"a > b\">x</b><!-- a > b --><style>p > a {}</style>y", @"xy");
+    expect(messageIn(@"a &hellip; b") == nil, @"an entity it can't read is refused");
+}
+
+static void expectBrokenHtmlToBeRefused(void) {
+    for (NSString *html in @[@"a <a href=\"x\">b", @"a <b", @"a <!-- b", @"a <b title=\"x>y"]) {
+        expect(messageIn(html) == nil, [NSString stringWithFormat:@"%@ is refused", html]);
+    }
+}
+
+static void expectEveryCopyToGetTheFix(void) {
+    NSDictionary *data = [messageIn(@"helo <a href=y>docs</a>") pasteboardDataRevisedTo:@"hello docs"];
+    expect([stringIn(data, NSPasteboardTypeString) isEqualToString:@"hello docs"], [NSString stringWithFormat:@"plain copy: %@", data]);
+    expect(data[kChromiumCustomDataType] == nil, @"no copy keeps the old text");
+    expect(data[@"org.chromium.source-url"] != nil, @"Chromium's other data stays");
+}
+
+static NSString *plainCopyAfter(NSString *html, NSString *revised) {
+    return stringIn([messageIn(html) pasteboardDataRevisedTo:revised], NSPasteboardTypeString);
+}
+
+static void expectThePlainCopyToKeepWhatTheModelNeverSaw(void) {
+    NSString *plain = plainCopyAfter(@"<p>helo <code>x</code></p><pre>make\n  build &amp;&amp; ls</pre><p>&nbsp;</p><p>wrld</p>", @"hello `x`\n\nworld");
+    expect([plain isEqualToString:@"hello x\nmake\n  build && ls\n\nworld"], [NSString stringWithFormat:@"plain copy with code: %@", plain]);
+    NSString *quote = @"<blockquote itemtype=\"http://schema.skype.com/Reply\"><p>teh quote</p></blockquote><p>helo</p>";
+    plain = plainCopyAfter(quote, @"hello");
+    expect([plain isEqualToString:@"teh quote\nhello"], [NSString stringWithFormat:@"plain copy with a quote: %@", plain]);
+}
+
+static void expectLineBreaksToFollowTheStyleOfTheirElement(void) {
+    expectRead(@"<span style=\"white-space-collapse: preserve\">a\n  b</span>", @"a\n  b");
+    expectRead(@"<p>a\nb</p>\n<p>c <span style=\"white-space: pre-wrap\">d\ne</span> f\ng</p>", @"a b\nc d\ne f g");
+    expectRead(@"<div style=\"white-space: pre-wrap\">a\nb <b style=\"white-space: normal\">c\nd</b></div>", @"a\nb c d");
+    expectRead(@"<div style=\"white-space: pre-wrap\"><b>a\nb</b></div>", @"a\nb");
+}
+
+static void expectWordsAndLinesNotToRunTogether(void) {
+    expectRead(@"see<a href=\"x\"> docs</a>", @"see docs");
+    expectRead(@"a<span contenteditable=\"false\"> </span>b", @"a b");
+    expectRead(@"<p>a<o:p>&nbsp;</o:p></p><p><o:p>&nbsp;</o:p></p><p>b</p>", @"a\n\nb");
+    expectRead(@"check this<img src=\"x\">Thanks", @"check this Thanks");
+    expectRead(@"check this<img src=\"x\">.", @"check this.");
+    expectRead(@"a <b> b</b>", @"a b");
+    expectRead(@"<a href=\"x\"><h3>One</h3></a><a href=\"y\"><h3>Two</h3></a>end", @"One\nTwo\nend");
+    expectRead(@"start<a href=\"x\"><h3>One</h3></a>", @"start\nOne");
+}
+
+static void expectBlankLinesToReadAsOne(void) {
+    NSString *html = @"<p>%@</p><p>&nbsp;</p><p>&nbsp;</p><p>wrld</p>";
+    expectRevised([NSString stringWithFormat:html, @"helo"], @"helo\n\nwrld", @"hello\n\nwrld", [NSString stringWithFormat:html, @"hello"]);
+    NSString *plain = plainCopyAfter([NSString stringWithFormat:html, @"helo"], @"hello\n\nwrld");
+    expect([plain isEqualToString:@"hello\n\n\nwrld"], @"the plain copy keeps every blank line");
+}
+
+static void expectCaptionsToBeFixed(void) {
+    expectRevised(@"<figure><img src=\"x\"><figcaption>teh cap</figcaption></figure>", @"teh cap", @"the cap",
+                  @"<figure><img src=\"x\"><figcaption>the cap</figcaption></figure>");
+}
+
+static void expectAnotherAppsPrivateFormatToBeRefused(void) {
+    NSPasteboard *pasteboard = copyOf(@"helo");
+    [pasteboard setData:encodedChromiumCustomData(@{@"other/app": @"helo"}) forType:kChromiumCustomDataType];
+    expect([HtmlMessage messageOnPasteboard:pasteboard] == nil, @"a private format beside the HTML is refused");
+    [pasteboard releaseGlobally];
+}
+
+static void expectALargeCopyToBeReadQuickly(void) {
+    NSString *image = [@"" stringByPaddingToLength:3000000 withString:@"iVBORw0KGgo" startingAtIndex:0];
+    NSMutableString *html = [NSMutableString stringWithFormat:@"<p>helo <img src=\"data:image/png;base64,%@\"></p>", image];
+    for (int i = 0; i < 5000; i++) [html appendString:@"<p style=\"margin: 0\">some <b>text</b> with <a href=\"x\">a link</a></p>\n"];
+    NSDate *start = [NSDate date];
+    expect([messageIn(html).text hasPrefix:@"helo\nsome text"], @"a large copy is read");
+    expect(-start.timeIntervalSinceNow < 3, [NSString stringWithFormat:@"a large copy took %.1f s", -start.timeIntervalSinceNow]);
+}
+
+int main(void) {
+    @autoreleasepool {
+        expectATeamsMessageToKeepItsLinkAndEmoji();
+        expectTextAddedBesideALinkToStayOutOfIt();
+        expectAnythingButTextToBeLocked();
+        expectStylesToStay();
+        expectLinesToReadAsTheyLook();
+        expectSpecialCharactersToStayEscaped();
+        expectBrokenHtmlToBeRefused();
+        expectEveryCopyToGetTheFix();
+        expectThePlainCopyToKeepWhatTheModelNeverSaw();
+        expectLineBreaksToFollowTheStyleOfTheirElement();
+        expectWordsAndLinesNotToRunTogether();
+        expectBlankLinesToReadAsOne();
+        expectCaptionsToBeFixed();
+        expectAnotherAppsPrivateFormatToBeRefused();
+        expectALargeCopyToBeReadQuickly();
+        return failures == 0 ? 0 : 1;
+    }
+}

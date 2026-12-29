@@ -71,6 +71,19 @@ fn a_revision_is_split_back_into_the_pieces_of_the_message() {
 }
 
 #[test]
+fn an_html_message_keeps_what_is_not_text() {
+    compile_and_run_objc_test(
+        &[
+            "ChromiumCustomData.m",
+            "HtmlMessage.m",
+            "Pieces.m",
+            "Restyle.m",
+        ],
+        "html_message_test",
+    );
+}
+
+#[test]
 fn a_slack_message_keeps_what_is_not_text() {
     compile_and_run_objc_test(
         &[
@@ -83,8 +96,9 @@ fn a_slack_message_keeps_what_is_not_text() {
     );
 }
 
-const SERVICE_SOURCES: [&str; 8] = [
+const SERVICE_SOURCES: [&str; 9] = [
     "ChromiumCustomData.m",
+    "HtmlMessage.m",
     "Pieces.m",
     "PillReason.m",
     "ProofdProcess.m",

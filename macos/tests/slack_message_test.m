@@ -107,13 +107,19 @@ static void expectAnythingElseToBeLocked(void) {
     expectRefused(@[plain(@"run "), styled(@"mkae", @"\"code\":true")], @"run `make`");
     expectRefused(@[plain(@"see "), styled(@"teh", @"\"new-from-slack\":true")], @"see the");
     expectRefused(@[plain(@"one"), styled(@"\\n", @"\"list\":\"bullet\""), plain(@"two")], @"one two");
-    expectRefused(@[plain(@"teh line"), styled(@"\\n", @"\"new\":true")], @"the line\n");
+    NSString *newLineStyle = styled(@"\\n", @"\"new\":true");
+    expectRefused(@[plain(@"teh line"), newLineStyle], @"the line\n");
+    expectRevised(@[plain(@"teh line"), newLineStyle, plain(@"teh end")], @"teh line\nteh end", @"teh line\nthe end",
+                  @[plain(@"teh line"), newLineStyle, plain(@"the end")]);
     NSString *codeLine = styled(@"\\n", @"\"code-block\":true");
     NSArray *withCodeBlock = @[plain(@"teh intro\\nmkae it"), codeLine, plain(@"adn run"), codeLine, plain(@"teh end")];
-    expectRefused(withCodeBlock, @"the intro\n```\nmake it\nadn run\n```\nthe end");
-    expectRevised(withCodeBlock, @"teh intro\n```\nmkae it\nadn run\n```\nteh end", @"the intro\n```\nmkae it\nadn run\n```\nthe end",
+    expectRevised(withCodeBlock, @"teh intro\n\nteh end", @"the intro\n\nthe end",
                   @[plain(@"the intro\\nmkae it"), codeLine, plain(@"adn run"), codeLine, plain(@"the end")]);
-    expectRevised(@[plain(@"ls"), codeLine], @"```\nls\n```\n", @"```\nls\n```\n", @[plain(@"ls"), codeLine]);
+    expectRefused(withCodeBlock, @"the intro the end");
+    expectRevised(@[plain(@"helo\\n\\nls"), codeLine, plain(@"\\n\\nwrld")], @"helo\n\nwrld", @"hello\n\nworld",
+                  @[plain(@"hello\\n\\nls"), codeLine, plain(@"\\n\\nworld")]);
+    expectRevised(@[plain(@"ls"), codeLine, plain(@"\\nmake"), codeLine, plain(@"helo")], @"\nhelo", @"\nhello",
+                  @[plain(@"ls"), codeLine, plain(@"\\nmake"), codeLine, plain(@"hello")]);
     expectRevised(@[plain(@"run "), styled(@"mkae", @"\"code\":true"), plain(@" agian")], @"run `mkae` agian", @"run `mkae` again",
                   @[plain(@"run "), styled(@"mkae", @"\"code\":true"), plain(@" again")]);
 }

@@ -4,7 +4,6 @@
 
 static NSString *const kSlackEntry = @"slack/texty";
 static NSString *const kPlainTextEntry = @"public.utf8-plain-text";
-static NSString *const kChromiumTypePrefix = @"org.chromium.";
 static NSString *const kUnknownObject = @"\uFFFC";
 
 // Slack keeps a message as a Quill Delta, a list of inserts ("ops"), where a line's style is on its line break.
@@ -12,7 +11,7 @@ static NSString *const kUnknownObject = @"\uFFFC";
 @implementation SlackMessage {
     NSArray<Piece *> *_pieces;
     NSDictionary *_delta;
-    NSDictionary<NSPasteboardType, NSData *> *_chromiumData;
+    NSDictionary<NSPasteboardType, NSData *> *_chromiumMetadata;
 }
 
 static NSString *slackEntryOn(NSPasteboard *pasteboard) {
@@ -61,13 +60,31 @@ static NSDictionary *withInsert(NSDictionary *op, NSString *text) {
     return changed;
 }
 
-static void addCodeLine(NSArray<NSDictionary *> *line, NSMutableArray<Piece *> *pieces) {
-    NSArray<NSDictionary *> *ops = line;
-    if (endsCodeLine([pieces.lastObject.origin lastObject])) {
-        ops = [pieces.lastObject.origin arrayByAddingObjectsFromArray:line];
+static BOOL isPlainLineBreak(NSDictionary *op) {
+    return isLineBreak(op) && [op[@"attributes"] count] == 0;
+}
+
+static BOOL holdsCode(Piece *piece) {
+    for (NSDictionary *op in piece.origin) {
+        if (endsCodeLine(op)) return YES;
+    }
+    return NO;
+}
+
+// The model gets one blank line in place of a code block and the blank lines around it, so it can't change the code.
+static void addToCodeBlock(NSArray<NSDictionary *> *line, NSMutableArray<Piece *> *pieces) {
+    if (holdsCode(pieces.lastObject)) {
+        Piece *block = pieces.lastObject;
+        pieces[pieces.count - 1] = [Piece locked:block.text origin:[block.origin arrayByAddingObjectsFromArray:line]];
+        return;
+    }
+    NSMutableArray<NSDictionary *> *ops = [line mutableCopy];
+    BOOL endsLineBefore = isPlainLineBreak([pieces.lastObject.origin firstObject]);
+    while (isPlainLineBreak([pieces.lastObject.origin firstObject])) {
+        [ops insertObject:[pieces.lastObject.origin firstObject] atIndex:0];
         [pieces removeLastObject];
     }
-    [pieces addObject:[Piece locked:[NSString stringWithFormat:@"```\n%@```\n", textOfOps(ops)] origin:ops]];
+    [pieces addObject:[Piece locked:endsLineBefore ? @"\n\n" : @"\n" origin:ops]];
 }
 
 static Piece *pieceOfOp(NSDictionary *op) {
@@ -81,8 +98,9 @@ static Piece *pieceOfOp(NSDictionary *op) {
 
 static void addLine(NSArray<NSDictionary *> *line, NSMutableArray<Piece *> *pieces) {
     NSDictionary *style = isLineBreak(line.lastObject) ? line.lastObject[@"attributes"] : nil;
-    if (endsCodeLine(line.lastObject)) {
-        addCodeLine(line, pieces);
+    BOOL isBlankAfterCode = line.count == 1 && isPlainLineBreak(line.lastObject) && holdsCode(pieces.lastObject);
+    if (endsCodeLine(line.lastObject) || isBlankAfterCode) {
+        addToCodeBlock(line, pieces);
     } else if (isEditableStyle(style) || isEditableLineStyle(style)) {
         for (NSDictionary *op in line) [pieces addObject:pieceOfOp(op)];
     } else {
@@ -124,14 +142,6 @@ static NSArray<Piece *> *piecesOfOps(id ops) {
     return withEditablePiecesAroundLockedOnes(pieces);
 }
 
-static NSDictionary<NSPasteboardType, NSData *> *chromiumDataOn(NSPasteboard *pasteboard) {
-    NSMutableDictionary<NSPasteboardType, NSData *> *kept = [NSMutableDictionary dictionary];
-    for (NSPasteboardType type in pasteboard.types) {
-        if ([type hasPrefix:kChromiumTypePrefix]) kept[type] = [pasteboard dataForType:type];
-    }
-    return kept;
-}
-
 + (instancetype)messageOnPasteboard:(NSPasteboard *)pasteboard {
     NSData *json = [slackEntryOn(pasteboard) dataUsingEncoding:NSUTF8StringEncoding];
     id delta = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
@@ -141,7 +151,7 @@ static NSDictionary<NSPasteboardType, NSData *> *chromiumDataOn(NSPasteboard *pa
     SlackMessage *message = [[self alloc] init];
     message->_pieces = pieces;
     message->_delta = delta;
-    message->_chromiumData = chromiumDataOn(pasteboard);
+    message->_chromiumMetadata = chromiumMetadataOn(pasteboard);
     return message;
 }
 
@@ -199,7 +209,7 @@ static NSString *plainTextOfOps(NSArray<NSDictionary *> *ops) {
     NSData *json = [NSJSONSerialization dataWithJSONObject:delta options:NSJSONWritingWithoutEscapingSlashes error:nil];
     NSString *plain = plainTextOfOps(ops);
 
-    NSMutableDictionary<NSPasteboardType, NSData *> *data = [_chromiumData mutableCopy];
+    NSMutableDictionary<NSPasteboardType, NSData *> *data = [_chromiumMetadata mutableCopy];
     data[NSPasteboardTypeString] = [plain dataUsingEncoding:NSUTF8StringEncoding];
     data[kChromiumCustomDataType] = encodedChromiumCustomData(@{
         kSlackEntry: [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding],

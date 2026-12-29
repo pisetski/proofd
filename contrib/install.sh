@@ -198,7 +198,7 @@ main() {
         echo "To change the shortcut, go to System Settings > Keyboard > Keyboard Shortcuts > Services > Text."
     fi
     if ! "$had_clipboard_settings"; then
-        echo "To keep links and emoji in Slack, copy the message, press Control-Shift-Period, and paste."
+        echo "To keep links and emoji in Slack or Teams, cut the message, press Control-Shift-Period, and paste."
     fi
     if ! "$had_selection_settings" || ! "$had_clipboard_settings"; then
         echo "Restart open apps first."

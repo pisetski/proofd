@@ -227,6 +227,17 @@ static void expectACopiedSlackMessageToKeepItsMention(void) {
     expectClipboardKept(slackCopy(@"[{\"insert\":3}]"), @"Unsupported format");
 }
 
+static void expectACopiedTeamsMessageToKeepItsLink(void) {
+    installProofdRunning(@"sed s/helo/hello/");
+    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeString: @"helo docs", NSPasteboardTypeHTML: @"<p>helo <a href=\"x\">docs</a></p>"});
+    proofreadClipboard(clipboard);
+    NSString *html = [clipboard stringForType:NSPasteboardTypeHTML];
+    expect([html isEqualToString:@"<p>hello <a href=\"x\">docs</a></p>"], [NSString stringWithFormat:@"the HTML copy is fixed, got %@", html]);
+    expect([[clipboard stringForType:NSPasteboardTypeString] isEqualToString:@"hello docs"], @"the plain copy of HTML is fixed");
+    expect([shownOutcome isEqualToString:@"press ⌘V"], [NSString stringWithFormat:@"asks to paste HTML, showed %@", shownOutcome]);
+    [clipboard releaseGlobally];
+}
+
 static void expectTheClipboardToBeKeptWithoutAFix(void) {
     installProofdRunning(@"cat");
     expectClipboardKept(@{NSPasteboardTypeString: @"nothing to fix"}, @"no changes");
@@ -240,7 +251,10 @@ static void expectUnsuitableCopiesToStayOnTheMac(void) {
     expectClipboardKept(@{}, @"No text copied");
     expectClipboardKept(@{NSPasteboardTypeString: @"helo.txt", NSPasteboardTypeFileURL: @"file:///helo.txt"}, @"No text copied");
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", @"org.nspasteboard.ConcealedType": @""}, @"Contains a password");
-    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"<b>helo</b>"}, @"Unsupported format");
+    expectClipboardKept(@{NSPasteboardTypeString: @" \n"}, @"No text copied");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"<a href=x>helo"}, @"Unsupported format");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"<b>helo</b>", NSPasteboardTypeRTF: @"{\\rtf1 helo}"},
+                        @"Unsupported format");
     for (NSPasteboardType rich in @[NSPasteboardTypeRTF, NSPasteboardTypeRTFD]) {
         expectClipboardKept(@{NSPasteboardTypeString: @"helo", rich: @"{\\rtf1 helo}"}, @"Unsupported format");
     }
@@ -286,6 +300,7 @@ int main(int argc, const char *argv[]) {
         expectAFailureIsLogged();
         expectCopiedTextToBeFixedOnTheClipboard();
         expectACopiedSlackMessageToKeepItsMention();
+        expectACopiedTeamsMessageToKeepItsLink();
         expectTheClipboardToBeKeptWithoutAFix();
         expectUnsuitableCopiesToStayOnTheMac();
         expectANewerCopyToWin();
