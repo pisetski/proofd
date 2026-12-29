@@ -4,6 +4,7 @@
 #import "../ProofreadService.h"
 #import "../ServiceLog.h"
 #import "Expect.h"
+#import <objc/runtime.h>
 
 static NSMutableString *logged;
 
@@ -34,6 +35,27 @@ static NSString *shownOutcome;
     shownOutcome = reason;
 }
 @end
+
+@interface AppUsingTheService : NSObject
+@property (copy) void (^whenActivated)(void);
+@end
+
+@implementation AppUsingTheService
+- (BOOL)activateWithOptions:(NSApplicationActivationOptions)options {
+    if (self.whenActivated) self.whenActivated();
+    return YES;
+}
+@end
+
+static AppUsingTheService *appUsingTheService;
+
+static void takeThePlaceOfTheAppInUse(void) {
+    appUsingTheService = [[AppUsingTheService alloc] init];
+    Method method = class_getInstanceMethod([NSWorkspace class], @selector(menuBarOwningApplication));
+    method_setImplementation(method, imp_implementationWithBlock(^id(NSWorkspace *workspace) {
+        return appUsingTheService;
+    }));
+}
 
 static NSString *bundledProofdPath(void) {
     return [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"proofd"];
@@ -219,6 +241,19 @@ static void expectCopiedTextToBeFixedOnTheClipboard(void) {
     [clipboard releaseGlobally];
 }
 
+static void expectTheAppToGetTheFocusBackBeforeProofreading(void) {
+    installProofdRunning(@"sed s/helo/late/");
+    appUsingTheService.whenActivated = ^{
+        installProofdRunning(@"sed s/helo/hello/");
+    };
+    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeString: @"helo there"});
+    proofreadClipboard(clipboard);
+    appUsingTheService.whenActivated = nil;
+    NSString *left = [clipboard stringForType:NSPasteboardTypeString];
+    expect([left isEqualToString:@"hello there"], [NSString stringWithFormat:@"the app gets the focus back before proofd runs, got %@", left]);
+    [clipboard releaseGlobally];
+}
+
 static void expectACopiedSlackMessageToKeepItsMention(void) {
     installProofdRunning(@"sed s/helo/hello/");
     NSPasteboard *clipboard = clipboardWith(slackCopy(kMessageToAnn));
@@ -304,6 +339,7 @@ static void expectANewerCopyToWin(void) {
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        takeThePlaceOfTheAppInUse();
         BOOL onlyTimeouts = argc == 3 && strcmp(argv[2], "--timeouts") == 0;
         if (onlyTimeouts) {
             expectAStuckProofdIsStopped();
@@ -317,6 +353,7 @@ int main(int argc, const char *argv[]) {
         expectAnAttachmentIsKept();
         expectAFailureIsLogged();
         expectCopiedTextToBeFixedOnTheClipboard();
+        expectTheAppToGetTheFocusBackBeforeProofreading();
         expectACopiedSlackMessageToKeepItsMention();
         expectACopiedTeamsMessageToKeepItsLink();
         expectTheClipboardToBeKeptWithoutAFix();

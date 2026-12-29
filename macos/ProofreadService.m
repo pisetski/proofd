@@ -139,6 +139,11 @@ static BOOL holdsAnotherAppsFormat(NSPasteboard *clipboard) {
     return NO;
 }
 
+// macOS brings proofd to the front for a service that returns nothing, so ⌘V would miss the app in use.
+static void giveFocusBack(void) {
+    [[[NSWorkspace sharedWorkspace] menuBarOwningApplication] activateWithOptions:0];
+}
+
 static id<CopiedMessage> copiedMessageOn(NSPasteboard *clipboard) {
     return [SlackMessage messageOnPasteboard:clipboard] ?: [HtmlMessage messageOnPasteboard:clipboard];
 }
@@ -204,6 +209,7 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
 }
 
 - (void)proofreadClipboardService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
+    giveFocusBack();
     CursorBusyIndicator *busyIndicator = [[CursorBusyIndicator alloc] init];
     ProofreadFailure *failure = nil;
     if ([self fixClipboardOrFail:&failure]) {
