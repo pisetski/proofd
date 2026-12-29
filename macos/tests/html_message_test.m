@@ -56,6 +56,8 @@ static void expectATeamsMessageToKeepItsLinkAndEmoji(void) {
 static void expectTextAddedBesideALinkToStayOutOfIt(void) {
     expectRevised(@"<p>see <a href=\"x\">docs</a></p><p>ok</p>", @"see docs\nok", @"See docs.\nOK",
                   @"<p>See <a href=\"x\">docs</a>.</p><p>OK</p>");
+    expectRevised(@"<p>teh <a href=\"x\">docs </a></p><p>ok</p>", @"teh docs \nok", @"the docs\nok",
+                  @"<p>the <a href=\"x\">docs </a></p><p>ok</p>");
     expectRevised(@"<p>hi</p><p><a href=\"x\">docs</a> here</p>", @"hi\ndocs here", @"hi\nThe docs here",
                   @"<p>hi</p><p>The <a href=\"x\">docs</a> here</p>");
     expectRevised(@"<p><a href=\"x\">docs</a> here</p>", @"docs here", @"The docs here", @"<p>The <a href=\"x\">docs</a> here</p>");
@@ -73,6 +75,8 @@ static void expectAnythingButTextToBeLocked(void) {
     expectRefused(@"hi <at-mention>Jon Smtih</at-mention>", @"hi Jon Smith");
     expectRevised(@"loook <img alt=\"image\" src=\"x\"> ok", @"loook ok", @"look ok", @"look <img alt=\"image\" src=\"x\"> ok");
     expectRead(@"yes <img alt='😀' src=x>", @"yes 😀");
+    expectRead(@"I <readonly itemscope=\"❤️\"><img alt=\"Heart\"></readonly> you <img alt=\"1️⃣\">", @"I ❤️ you 1️⃣");
+    expectRead(@"a <img alt=\"12\"> b", @"a b");
     expectRead(@"<at-mention>a <at-mention>b</at-mention> c</at-mention> d", @"a b c d");
     expectRefused(@"<p>one</p><p>two</p>", @"one two");
 }
@@ -145,6 +149,8 @@ static void expectWordsAndLinesNotToRunTogether(void) {
     expectRead(@"<p>a<o:p>&nbsp;</o:p></p><p><o:p>&nbsp;</o:p></p><p>b</p>", @"a\n\nb");
     expectRead(@"check this<img src=\"x\">Thanks", @"check this Thanks");
     expectRead(@"check this<img src=\"x\">.", @"check this.");
+    expectRead(@"check this<a href=\"x\"><img src=\"y\"></a>Thanks", @"check this Thanks");
+    expectRead(@"fan<a id=\"x\"></a>tastic", @"fantastic");
     expectRead(@"a <b> b</b>", @"a b");
     expectRead(@"<a href=\"x\"><h3>One</h3></a><a href=\"y\"><h3>Two</h3></a>end", @"One\nTwo\nend");
     expectRead(@"start<a href=\"x\"><h3>One</h3></a>", @"start\nOne");

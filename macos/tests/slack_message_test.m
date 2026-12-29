@@ -118,6 +118,9 @@ static void expectAnythingElseToBeLocked(void) {
     expectRefused(withCodeBlock, @"the intro the end");
     expectRevised(@[plain(@"helo\\n\\nls"), codeLine, plain(@"\\n\\nwrld")], @"helo\n\nwrld", @"hello\n\nworld",
                   @[plain(@"hello\\n\\nls"), codeLine, plain(@"\\n\\nworld")]);
+    NSString *listItem = styled(@"\\n", @"\"list\":\"bullet\"");
+    expectRevised(@[plain(@"helo"), listItem, plain(@"\\n\\nls"), codeLine, plain(@"b")], @"helo\n\nb", @"hello\n\nb",
+                  @[plain(@"hello"), listItem, plain(@"\\n\\nls"), codeLine, plain(@"b")]);
     expectRevised(@[plain(@"ls"), codeLine, plain(@"\\nmake"), codeLine, plain(@"helo")], @"\nhelo", @"\nhello",
                   @[plain(@"ls"), codeLine, plain(@"\\nmake"), codeLine, plain(@"hello")]);
     expectRevised(@[plain(@"run "), styled(@"mkae", @"\"code\":true"), plain(@" agian")], @"run `mkae` agian", @"run `mkae` again",

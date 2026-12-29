@@ -55,6 +55,12 @@ static NSArray<NSMutableString *> *splitByAlignment(NSArray<Piece *> *pieces, NS
     return texts;
 }
 
+// Models drop a space before a line break. The original text is written back, so that changes nothing.
+static NSRange rangeWithoutEdgeSpaces(NSString *lockedText, NSString *found) {
+    NSString *trimmed = [lockedText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    return [found rangeOfString:trimmed options:NSLiteralSearch];
+}
+
 // The alignment counts text added beside a locked piece as part of that piece.
 NSArray<NSString *> *textsOfPiecesRevisedTo(NSArray<Piece *> *pieces, NSString *revised) {
     if (textOfPieces(pieces).length == 0) return nil;
@@ -63,6 +69,7 @@ NSArray<NSString *> *textsOfPiecesRevisedTo(NSArray<Piece *> *pieces, NSString *
         if (!pieces[i].locked) continue;
         NSString *lockedText = pieces[i].text, *found = [texts[i] copy];
         NSRange kept = [found rangeOfString:lockedText options:NSLiteralSearch];
+        if (kept.location == NSNotFound) kept = rangeWithoutEdgeSpaces(lockedText, found);
         if (kept.location == NSNotFound) return nil;
         [texts[i - 1] appendString:[found substringToIndex:kept.location]];
         [texts[i + 1] insertString:[found substringFromIndex:NSMaxRange(kept)] atIndex:0];

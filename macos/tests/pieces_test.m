@@ -35,6 +35,12 @@ static void expectTextAddedBesideALockedPieceToStayOutOfIt(void) {
     expectRevision(@[locked(@"@Ann"), editable(@" can you chek")], @"Hi @Ann, can you check", @"Hi |@Ann|, can you check");
 }
 
+static void expectSpacesAtTheEdgeOfALockedPieceToBeOptional(void) {
+    expectRevision(@[editable(@"see teh "), locked(@"docs "), editable(@"\nwrld")], @"see the docs\nworld", @"see the |docs |\nworld");
+    expectRevision(@[editable(@"a"), locked(@"\n"), editable(@"b")], @"a b", @"refused");
+    expectRevision(@[locked(@"line\n"), editable(@"wrld")], @"line world", @"refused");
+}
+
 static void expectARevisionThatChangesALockedPieceToBeRefused(void) {
     NSArray *message = @[editable(@"see "), locked(@"teh docs"), editable(@" plese")];
     expectRevision(message, @"see the docs please", @"refused");
@@ -47,6 +53,7 @@ int main(void) {
     @autoreleasepool {
         expectFixesToLandInTheirOwnPiece();
         expectTextAddedBesideALockedPieceToStayOutOfIt();
+        expectSpacesAtTheEdgeOfALockedPieceToBeOptional();
         expectARevisionThatChangesALockedPieceToBeRefused();
         return failures == 0 ? 0 : 1;
     }

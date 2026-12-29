@@ -39,6 +39,11 @@ static BOOL isCollapsibleSpace(NSString *character) {
     return [character rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@" \t\r\n\f"].invertedSet].location == NSNotFound;
 }
 
+static BOOL looksLikeAnEmoji(NSString *text) {
+    BOOL asksForEmojiStyle = [text rangeOfString:@"\uFE0F" options:NSLiteralSearch].location != NSNotFound;
+    return asksForEmojiStyle || [text rangeOfString:@"[\\p{L}\\p{N}]" options:NSRegularExpressionSearch].location == NSNotFound;
+}
+
 static BOOL startsWithWord(NSString *text) {
     return [[NSCharacterSet alphanumericCharacterSet] characterIsMember:[text characterAtIndex:0]];
 }
@@ -114,8 +119,7 @@ static Piece *editablePiece(NSUInteger start, NSArray<HtmlUnit *> *units) {
 - (NSString *)emoji {
     for (NSString *name in @[@"itemscope", @"alt"]) {
         NSString *value = [self attribute:name];
-        BOOL hasWords = [value rangeOfCharacterFromSet:[NSCharacterSet alphanumericCharacterSet]].location != NSNotFound;
-        if (value && !isBlank(value) && !hasWords) return value;
+        if (value && !isBlank(value) && looksLikeAnEmoji(value)) return value;
     }
     return nil;
 }
@@ -313,6 +317,7 @@ typedef NS_ENUM(NSInteger, Reading) {
     if (reader->_startsWithLineBreak) [self endBlock];
     if (text.length > 0) [self addPiece:lockedPiece(text, NSMakeRange(start, _position - start))];
     _lineHasContent = YES;
+    _followsImage = _followsImage || reader->_followsImage;
     if (reader->_lineBreaks > 0) [self endBlock];
     return YES;
 }

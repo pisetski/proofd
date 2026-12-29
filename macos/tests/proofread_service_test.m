@@ -263,6 +263,10 @@ static void expectUnsuitableCopiesToStayOnTheMac(void) {
     proofreadClipboard(unreadable);
     expect([shownOutcome isEqualToString:@"Can't read clipboard"], [NSString stringWithFormat:@"a denied read shows %@", shownOutcome]);
     [unreadable releaseGlobally];
+    for (NSPasteboardType browserFormat in @[@"com.apple.WebKit.custom-pasteboard-data", @"org.mozilla.custom-clipdata"]) {
+        expectClipboardKept(@{NSPasteboardTypeString: @"helo", browserFormat: @"slack/texty"}, @"Unsupported format");
+        expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"helo", browserFormat: @"x"}, @"Unsupported format");
+    }
     NSData *privateFormat = encodedChromiumCustomData(@{@"other/app": @"helo"});
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", kChromiumCustomDataType: privateFormat}, @"Unsupported format");
     expectClipboardKept(@{NSPasteboardTypeString: [NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter]},

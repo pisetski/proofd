@@ -84,7 +84,8 @@ static void addToCodeBlock(NSArray<NSDictionary *> *line, NSMutableArray<Piece *
         [ops insertObject:[pieces.lastObject.origin firstObject] atIndex:0];
         [pieces removeLastObject];
     }
-    [pieces addObject:[Piece locked:endsLineBefore ? @"\n\n" : @"\n" origin:ops]];
+    BOOL needsLineBreakBefore = endsLineBefore && ![pieces.lastObject.text hasSuffix:@"\n"];
+    [pieces addObject:[Piece locked:needsLineBreakBefore ? @"\n\n" : @"\n" origin:ops]];
 }
 
 static Piece *pieceOfOp(NSDictionary *op) {
