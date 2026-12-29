@@ -341,13 +341,41 @@ static void expectAnEmojiInHtmlToBeKept(void) {
     [clipboard releaseGlobally];
 }
 
-static void expectTextAboutPicturesToBeFixed(void) {
-    NSAttributedString *text = [[NSAttributedString alloc] initWithString:@"helo C:\\pict"];
-    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeRTF: rtfWith(text), NSPasteboardTypeString: text.string});
+static void expectTextThatReadsLikeRTFToBeFixed(void) {
     installProofdRunning(@"sed s/helo/hello/");
+    for (NSString *source in @[@"C:\\pict", @"{\\footnote a note}", @"{\\*\\fldinst PAGE}"]) {
+        NSAttributedString *text = [[NSAttributedString alloc] initWithString:[@"helo " stringByAppendingString:source]];
+        NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeRTF: rtfWith(text), NSPasteboardTypeString: text.string});
+        proofreadClipboard(clipboard);
+        NSString *fixed = [@"hello " stringByAppendingString:source];
+        expect([[clipboard stringForType:NSPasteboardTypeString] isEqualToString:fixed], [NSString stringWithFormat:@"%@ is text, showed %@", source, shownOutcome]);
+        [clipboard releaseGlobally];
+    }
+}
+
+static void expectACommentAboutTheDocumentNotToMatter(void) {
+    installProofdRunning(@"sed s/helo/hello/");
+    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeRTF: @"{\\rtf1{\\info{\\doccomm a draft}}helo {\\b bold}}", NSPasteboardTypeString: @"helo bold"});
     proofreadClipboard(clipboard);
-    expect([[clipboard stringForType:NSPasteboardTypeString] isEqualToString:@"hello C:\\pict"], @"a path that reads like a picture in RTF is text");
+    expect([[clipboard stringForType:NSPasteboardTypeString] isEqualToString:@"hello bold"], [NSString stringWithFormat:@"a comment in the document's properties is no drawing, showed %@", shownOutcome]);
     [clipboard releaseGlobally];
+}
+
+static void expectALinkWrittenAsAFieldToBeKept(void) {
+    installProofdRunning(@"sed s/helo/hello/");
+    NSArray<NSString *> *starts = @[
+        @"{\\*\\fldinst HYPERLINK", @"{\\*\\fldinst{HYPERLINK", @"{\\fldinst HYPERLINK", @"{\\*\\fldinst {\\b }{HYPERLINK",
+        @"{\\*\\fldinst {\\rtlch\\fcs1 \\af0 \\insrsid123  HYPERLINK",
+    ];
+    for (NSString *start in starts) {
+        NSString *end = [start componentsSeparatedByString:@"{"].count > 2 ? @"}}" : @"}";
+        NSString *rtf = [NSString stringWithFormat:@"{\\rtf1 helo {\\field%@ \"https://example.com/\"%@{\\fldrslt docs}}}", start, end];
+        NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeRTF: rtf, NSPasteboardTypeString: @"helo docs"});
+        proofreadClipboard(clipboard);
+        NSString *fixed = [[NSString alloc] initWithData:[clipboard dataForType:NSPasteboardTypeRTF] encoding:NSISOLatin1StringEncoding];
+        expect([fixed containsString:@"hello"] && [fixed containsString:@"https://example.com/"], [NSString stringWithFormat:@"%@ is a link, showed %@", start, shownOutcome]);
+        [clipboard releaseGlobally];
+    }
 }
 
 static void expectTheCardToShowTheListAsPasted(void) {
@@ -393,8 +421,16 @@ static void expectUnsuitableCopiesToStayOnTheMac(void) {
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeRTF: rtf, @"org.nspasteboard.ConcealedType": @""}, @"Contains a password");
     expectClipboardKept(@{NSPasteboardTypeString: [NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter], NSPasteboardTypeRTF: rtf},
                         @"Contains an image or emoji");
-    for (NSString *picture in @[@"{\\rtf1 helo {\\b bold}{\\pict\\pngblip 89}}", @"{\\rtf1 helo {\\b bold}{\\object{\\*\\objdata 01}}}"]) {
+    for (NSString *picture in @[@"{\\rtf1 helo {\\b bold}{\\pict\\pngblip 89}}", @"{\\rtf1 helo {\\b bold}{\\super\\pict\\pngblip 89}}", @"{\\rtf1 helo {\\b bold}{\\object{\\*\\objdata 01}}}"]) {
         expectClipboardKept(@{NSPasteboardTypeString: @"helo bold", NSPasteboardTypeRTF: picture}, @"Contains an image or emoji");
+    }
+    NSArray<NSString *> *partsThatReadingSkips = @[
+        @"{\\footnote a note}", @"{\\super\\footnote a note}", @"{\n\\footnote a note}", @"{\\field{\\fldinst PAGE}{\\fldrslt }}", @"{\\*\\annotation a remark}", @"{\\*\\bkmkstart here}{\\*\\bkmkend here}", @"{\\field{\\*\\fldinst PAGE}{\\fldrslt }}",
+        @"{\\field{\\*\\fldinst{\\b DATE}}{\\fldrslt }}", @"{\\shp{\\*\\shpinst\\shpleft0}}", @"{\\shpgrp{\\*\\shpinst\\shpleft0}}", @"{\\*\\do\\dobxpage}",
+    ];
+    for (NSString *part in partsThatReadingSkips) {
+        NSString *source = [NSString stringWithFormat:@"{\\rtf1 helo {\\b bold}%@}", part];
+        expectClipboardKept(@{NSPasteboardTypeString: @"helo bold", NSPasteboardTypeRTF: source}, @"Unsupported format");
     }
     expectClipboardKept(@{NSPasteboardTypeString: @"helo \uFFFC there docs", NSPasteboardTypeRTF: rtfWith(boldHeloThereAndLinkedDocs())}, @"Contains an image or emoji");
     for (NSPasteboardType otherApps in @[@"org.libreoffice.text", @"com.microsoft.word", @"com.apple.iWork.TSPNativeData"]) {
@@ -559,7 +595,9 @@ int main(int argc, const char *argv[]) {
         expectACopiedTeamsMessageToKeepItsLink();
         expectCopiedRichTextToKeepOnlyWhatWasFixed();
         expectAnEmojiInHtmlToBeKept();
-        expectTextAboutPicturesToBeFixed();
+        expectTextThatReadsLikeRTFToBeFixed();
+        expectACommentAboutTheDocumentNotToMatter();
+        expectALinkWrittenAsAFieldToBeKept();
         expectTheCardToShowTheListAsPasted();
         expectTheClipboardToBeKeptWithoutAFix();
         expectUnsuitableCopiesToStayOnTheMac();

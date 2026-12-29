@@ -139,11 +139,23 @@ static void giveFocusBack(void) {
     [[[NSWorkspace sharedWorkspace] menuBarOwningApplication] activateWithOptions:0];
 }
 
-// Reading RTF skips the pictures in it without a word.
-static BOOL rtfHoldsAPicture(NSPasteboard *clipboard) {
+static BOOL rtfHasTag(NSString *tag, NSPasteboard *clipboard) {
     NSData *rtf = [clipboard dataForType:NSPasteboardTypeRTF] ?: [NSData data];
     NSString *source = [[NSString alloc] initWithData:rtf encoding:NSISOLatin1StringEncoding];
-    return [source containsString:@"{\\pict"] || [source containsString:@"{\\object"];
+    // In text, a backslash is written twice.
+    NSString *pattern = [NSString stringWithFormat:@"(?<!\\\\)\\\\(%@)(?![a-z])", tag];
+    return [source rangeOfString:pattern options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+// Reading RTF skips the pictures in it without a word.
+static BOOL rtfHoldsAPicture(NSPasteboard *clipboard) {
+    return rtfHasTag(@"pict|object", clipboard);
+}
+
+// It skips these too, and keeps only the result of a field that isn't a link.
+static BOOL rtfHoldsMoreThanText(NSPasteboard *clipboard) {
+    NSString *fieldOtherThanALink = @"fldinst(?!([\\s{}]|\\\\[a-z]+-?\\d*)*HYPERLINK)";
+    return rtfHasTag([@"footnote|annotation|bkmkstart|shp|shpgrp|do|" stringByAppendingString:fieldOtherThanALink], clipboard);
 }
 
 // The RTF that apps write next to an image leaves the image out, so only the RTFD tells there is one.
@@ -275,7 +287,7 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
     BOOL holdsText = [_clipboard.types containsObject:NSPasteboardTypeString];
     BOOL holdsAnotherFormat = holdsText && holdsAnotherAppsFormat(_clipboard);
     BOOL holdsMore = holdsAnyOf(@[NSPasteboardTypeHTML, kChromiumCustomDataType], _clipboard) || holdsAnotherFormat;
-    if (!holdsAPicture && ((isRich && holdsAnotherFormat) || (!message && (isUnsupported || holdsMore)))) {
+    if (!holdsAPicture && ((isRich && (holdsAnotherFormat || rtfHoldsMoreThanText(_clipboard))) || (!message && (isUnsupported || holdsMore)))) {
         serviceLog(@"Unsupported clipboard format: %@", [_clipboard.types componentsJoinedByString:@", "]);
         *failure = [ProofreadFailure failureWithPillReason:@"Unsupported format" serviceError:@"proofd can't keep the formatting"];
         return nil;
