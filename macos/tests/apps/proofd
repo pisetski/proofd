@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/sed 's/teh/the/g; s/Teh/The/g; s/ofice/office/g'

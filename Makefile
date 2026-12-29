@@ -7,7 +7,7 @@ LOGIN_AGENT := $(HOME)/Library/LaunchAgents/io.github.pisetski.proofd.plist
 CACHE_DIR := $(HOME)/Library/Caches/proofd
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-.PHONY: build install uninstall logs clear-logs test-service
+.PHONY: build install uninstall logs clear-logs test-service test-apps-setup test-apps
 
 build:
 	cargo build --release
@@ -40,3 +40,11 @@ logs:
 # End-to-end check of the installed Services menu item; needs a GUI session and a working provider.
 test-service:
 	bash macos/test-service.sh
+
+# Downloads what test-apps needs.
+test-apps-setup:
+	bash macos/test-apps.sh setup
+
+# End-to-end check in the apps of a throwaway macOS VM.
+test-apps:
+	bash macos/test-apps.sh
