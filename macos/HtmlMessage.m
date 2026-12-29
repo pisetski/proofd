@@ -564,6 +564,10 @@ static BOOL holdsAPrivateFormat(NSPasteboard *pasteboard) {
     return message;
 }
 
+- (NSString *)originalText {
+    return self.text;
+}
+
 - (NSString *)text {
     return textOfPieces(_pieces);
 }

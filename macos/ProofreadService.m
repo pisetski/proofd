@@ -5,6 +5,7 @@
 #import "HtmlMessage.h"
 #import "ProofdProcess.h"
 #import "Restyle.h"
+#import "RichMessage.h"
 #import "Selection.h"
 #import "ServiceLog.h"
 #import "SlackMessage.h"
@@ -104,14 +105,8 @@ static Selection *selectionOnPasteboard(NSPasteboard *pasteboard) {
     return selection.text.length > 0 ? selection : nil;
 }
 
-static NSData *rtfOfRevisionStyledLike(NSAttributedString *styledOriginal, NSString *revised) {
-    NSAttributedString *restyled = revisedTextStyledLike(styledOriginal, revised);
-    return [restyled RTFFromRange:NSMakeRange(0, restyled.length)
-               documentAttributes:@{NSDocumentTypeDocumentAttribute: NSRTFTextDocumentType}];
-}
-
 static void writeRevision(NSPasteboard *pasteboard, NSString *revised, NSAttributedString *styledOriginal) {
-    NSData *restyledRTF = styledOriginal ? rtfOfRevisionStyledLike(styledOriginal, revised) : nil;
+    NSData *restyledRTF = styledOriginal ? rtfOf(revisedTextStyledLike(styledOriginal, revised)) : nil;
     if (restyledRTF) {
         [pasteboard declareTypes:@[NSPasteboardTypeRTF, NSPasteboardTypeString] owner:nil];
         [pasteboard setData:restyledRTF forType:NSPasteboardTypeRTF];
@@ -132,7 +127,7 @@ static BOOL holdsAnyOf(NSArray<NSPasteboardType> *types, NSPasteboard *clipboard
 }
 
 static BOOL holdsAnotherAppsFormat(NSPasteboard *clipboard) {
-    NSString *pattern = @"^(?!(public|com\\.apple|dyn|org\\.chromium|org\\.nspasteboard)\\.)[^ ]+\\.";
+    NSString *pattern = @"^(?!(public|com\\.apple(?!\\.iWork)|dyn|org\\.chromium|org\\.nspasteboard)\\.)[^ ]+\\.";
     for (NSPasteboardType type in clipboard.types) {
         if ([type rangeOfString:pattern options:NSRegularExpressionSearch].location != NSNotFound) return YES;
     }
@@ -142,6 +137,22 @@ static BOOL holdsAnotherAppsFormat(NSPasteboard *clipboard) {
 // macOS brings proofd to the front for a service that returns nothing, so ⌘V would miss the app in use.
 static void giveFocusBack(void) {
     [[[NSWorkspace sharedWorkspace] menuBarOwningApplication] activateWithOptions:0];
+}
+
+// Reading RTF skips the pictures in it without a word.
+static BOOL rtfHoldsAPicture(NSPasteboard *clipboard) {
+    NSData *rtf = [clipboard dataForType:NSPasteboardTypeRTF] ?: [NSData data];
+    NSString *source = [[NSString alloc] initWithData:rtf encoding:NSISOLatin1StringEncoding];
+    return [source containsString:@"{\\pict"] || [source containsString:@"{\\object"];
+}
+
+// The RTF that apps write next to an image leaves the image out, so only the RTFD tells there is one.
+static BOOL rtfLeavesOutAnAttachment(NSPasteboard *clipboard) {
+    NSData *rtfd = [clipboard dataForType:NSPasteboardTypeRTFD];
+    if (!rtfd) return NO;
+    NSAttributedString *rich = [[NSAttributedString alloc] initWithRTFD:rtfd documentAttributes:nil];
+    if (!rich) return holdsAnyOf(@[NSPasteboardTypeRTF], clipboard);
+    return [rich containsAttachmentsInRange:NSMakeRange(0, rich.length)];
 }
 
 static id<CopiedMessage> copiedMessageOn(NSPasteboard *clipboard) {
@@ -255,17 +266,21 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
     NSInteger copied = _clipboard.changeCount;
     if ((*failure = refusalToRead(_clipboard))) return nil;
 
-    BOOL isUnsupported = holdsAnyOf(@[NSPasteboardTypeRTF, NSPasteboardTypeRTFD, kSafariCustomDataType, kFirefoxCustomDataType, kWebCustomFormatsType], _clipboard);
-    id<CopiedMessage> message = isUnsupported ? nil : copiedMessageOn(_clipboard);
+    // Apps that write RTF also read it, and with the other formats gone they paste it. Slack and Teams write none.
+    BOOL isRich = holdsAnyOf(@[NSPasteboardTypeRTF, NSPasteboardTypeRTFD], _clipboard);
+    BOOL isUnsupported = isRich || holdsAnyOf(@[kSafariCustomDataType, kFirefoxCustomDataType, kWebCustomFormatsType], _clipboard);
+    Selection *copiedText = [Selection selectionWithPlainCopy:[_clipboard stringForType:NSPasteboardTypeString] richCopy:nil];
+    BOOL holdsAPicture = isRich && (copiedText.containsAttachment || rtfHoldsAPicture(_clipboard) || rtfLeavesOutAnAttachment(_clipboard));
+    id<CopiedMessage> message = isRich ? [RichMessage messageOnPasteboard:_clipboard] : isUnsupported ? nil : copiedMessageOn(_clipboard);
     BOOL holdsText = [_clipboard.types containsObject:NSPasteboardTypeString];
-    BOOL holdsMore = holdsAnyOf(@[NSPasteboardTypeHTML, kChromiumCustomDataType], _clipboard) || (holdsText && holdsAnotherAppsFormat(_clipboard));
-    if (!message && (isUnsupported || holdsMore)) {
+    BOOL holdsAnotherFormat = holdsText && holdsAnotherAppsFormat(_clipboard);
+    BOOL holdsMore = holdsAnyOf(@[NSPasteboardTypeHTML, kChromiumCustomDataType], _clipboard) || holdsAnotherFormat;
+    if (!holdsAPicture && ((isRich && holdsAnotherFormat) || (!message && (isUnsupported || holdsMore)))) {
         serviceLog(@"Unsupported clipboard format: %@", [_clipboard.types componentsJoinedByString:@", "]);
         *failure = [ProofreadFailure failureWithPillReason:@"Unsupported format" serviceError:@"proofd can't keep the formatting"];
         return nil;
     }
-    Selection *copiedText = [Selection selectionWithPlainCopy:[_clipboard stringForType:NSPasteboardTypeString] richCopy:nil];
-    if (!message && copiedText.containsAttachment) {
+    if (holdsAPicture || (!message && copiedText.containsAttachment)) {
         *failure = [ProofreadFailure failureWithPillReason:kAttachmentPillReason serviceError:@"The clipboard holds an image"];
         return nil;
     }
@@ -288,12 +303,13 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
         *failure = [ProofreadFailure failureWithPillReason:@"Unexpected reply" serviceError:@"The reply changed more than text"];
         return nil;
     }
-    if ([revised isEqualToString:text]) return nil;
+    NSString *original = message ? message.originalText : text;
+    if ([revised isEqualToString:original]) return nil;
     if (_clipboard.changeCount != copied) {
         *failure = [ProofreadFailure failureWithPillReason:@"Clipboard changed" serviceError:@"Something else was copied"];
         return nil;
     }
-    *review = stretchesBetween(text, revised);
+    *review = stretchesBetween(original, revised);
     return message ? [message pasteboardDataRevisedTo:reply]
                    : @{NSPasteboardTypeString: [revised dataUsingEncoding:NSUTF8StringEncoding]};
 }

@@ -122,15 +122,25 @@ fn a_slack_message_keeps_what_is_not_text() {
     );
 }
 
-const SERVICE_SOURCES: [&str; 10] = [
+#[test]
+fn a_rich_message_keeps_its_styles_lists_and_tables() {
+    compile_and_run_objc_test(
+        &["NotesText.m", "Restyle.m", "RichMessage.m"],
+        "rich_message_test",
+    );
+}
+
+const SERVICE_SOURCES: [&str; 12] = [
     "ChromiumCustomData.m",
     "HtmlMessage.m",
+    "NotesText.m",
     "Pieces.m",
     "PillReason.m",
     "ProofdProcess.m",
     "ProofreadService.m",
     "Restyle.m",
     "Review.m",
+    "RichMessage.m",
     "Selection.m",
     "SlackMessage.m",
 ];

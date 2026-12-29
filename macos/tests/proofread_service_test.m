@@ -91,22 +91,30 @@ static BOOL isBoldAt(NSAttributedString *text, NSUInteger index) {
     return (font.fontDescriptor.symbolicTraits & NSFontDescriptorTraitBold) != 0;
 }
 
-static void expectRichTextKeepsItsBoldAndLink(void) {
-    installProofdRunning(@"sed s/helo/hello/");
-    NSURL *url = [NSURL URLWithString:@"https://example.com/"];
-    NSMutableAttributedString *selection = [[NSMutableAttributedString alloc]
+static NSURL *linkOfDocs(void) {
+    return [NSURL URLWithString:@"https://example.com/"];
+}
+
+static NSAttributedString *boldHeloThereAndLinkedDocs(void) {
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc]
         initWithString:@"helo there docs" attributes:@{NSFontAttributeName: [NSFont systemFontOfSize:12]}];
-    [selection addAttribute:NSFontAttributeName value:[NSFont boldSystemFontOfSize:12] range:NSMakeRange(0, 4)];
-    [selection addAttribute:NSLinkAttributeName value:url range:NSMakeRange(11, 4)];
+    [text addAttribute:NSFontAttributeName value:[NSFont boldSystemFontOfSize:12] range:NSMakeRange(0, 4)];
+    [text addAttribute:NSLinkAttributeName value:linkOfDocs() range:NSMakeRange(11, 4)];
+    return text;
+}
 
-    NSAttributedString *left = proofreadRichText(selection);
-
+static void expectFixedWithItsBoldAndLink(NSAttributedString *left) {
     expect([left.string isEqualToString:@"hello there docs"], [NSString stringWithFormat:@"rich text is fixed, got %@", left]);
     if (left.length != 16) return;
     expect(isBoldAt(left, 0) && isBoldAt(left, 4) && !isBoldAt(left, 6), [NSString stringWithFormat:@"only the first word is bold: %@", left]);
     NSRange linked;
     id link = [left attribute:NSLinkAttributeName atIndex:12 effectiveRange:&linked];
-    expect([link isEqual:url] && NSEqualRanges(linked, NSMakeRange(12, 4)), [NSString stringWithFormat:@"the link stays: %@", left]);
+    expect([link isEqual:linkOfDocs()] && NSEqualRanges(linked, NSMakeRange(12, 4)), [NSString stringWithFormat:@"the link stays: %@", left]);
+}
+
+static void expectRichTextKeepsItsBoldAndLink(void) {
+    installProofdRunning(@"sed s/helo/hello/");
+    expectFixedWithItsBoldAndLink(proofreadRichText(boldHeloThereAndLinkedDocs()));
 }
 
 static NSString *textLeftToPasteAfterProofreading(NSString *selection, NSString **error) {
@@ -285,6 +293,80 @@ static void expectACopiedTeamsMessageToKeepItsLink(void) {
     [clipboard releaseGlobally];
 }
 
+static NSData *rtfWith(NSAttributedString *text) {
+    return [text RTFFromRange:NSMakeRange(0, text.length) documentAttributes:@{}];
+}
+
+static NSData *rtfdWith(NSAttributedString *text) {
+    return [text RTFDFromRange:NSMakeRange(0, text.length) documentAttributes:@{}];
+}
+
+static void expectCopiedRichTextToKeepOnlyWhatWasFixed(void) {
+    NSAttributedString *text = boldHeloThereAndLinkedDocs();
+    NSDictionary *copyOfNotes = @{
+        @"com.apple.notes.richtext": @"helo there docs",
+        NSPasteboardTypeRTF: rtfWith(text),
+        NSPasteboardTypeString: text.string,
+    };
+    NSDictionary *copyOfSafari = @{
+        @"com.apple.webarchive": @"helo there docs",
+        @"com.apple.WebKit.custom-pasteboard-data": @"x",
+        NSPasteboardTypeRTFD: rtfdWith(text),
+        NSPasteboardTypeRTF: rtfWith(text),
+        NSPasteboardTypeHTML: @"<b>helo</b> there <a href=\"https://example.com/\">docs</a>",
+        NSPasteboardTypeString: text.string,
+    };
+    installProofdRunning(@"sed s/helo/hello/");
+    for (NSDictionary *copy in @[copyOfNotes, copyOfSafari]) {
+        NSPasteboard *clipboard = clipboardWith(copy);
+        NSString *error = proofreadClipboard(clipboard);
+        NSData *rtf = [clipboard dataForType:NSPasteboardTypeRTF];
+        expectFixedWithItsBoldAndLink(rtf ? [[NSAttributedString alloc] initWithRTF:rtf documentAttributes:nil] : nil);
+        expect([[clipboard stringForType:NSPasteboardTypeString] isEqualToString:@"hello there docs"], @"the plain copy of rich text is fixed");
+        for (NSPasteboardType type in copy) {
+            BOOL isFixed = [@[NSPasteboardTypeRTF, NSPasteboardTypeString] containsObject:type];
+            expect(isFixed || [clipboard dataForType:type] == nil, [NSString stringWithFormat:@"%@ would paste the old text", type]);
+        }
+        expect(error == nil && [shownOutcome isEqualToString:@"[-helo-]{+hello+} there docs"], [NSString stringWithFormat:@"shows what changed in rich text, showed %@", shownOutcome]);
+        [clipboard releaseGlobally];
+    }
+}
+
+static void expectAnEmojiInHtmlToBeKept(void) {
+    NSString *html = @"<p>helo <img itemscope=\"🙂\" alt=\"🙂\"> there</p>";
+    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeHTML: html, NSPasteboardTypeString: @"helo \uFFFC there"});
+    installProofdRunning(@"sed s/helo/hello/");
+    proofreadClipboard(clipboard);
+    expect([[clipboard stringForType:NSPasteboardTypeHTML] containsString:@"hello <img itemscope=\"🙂\""], [NSString stringWithFormat:@"an emoji that is a picture in the plain copy is kept, showed %@", shownOutcome]);
+    [clipboard releaseGlobally];
+}
+
+static void expectTextAboutPicturesToBeFixed(void) {
+    NSAttributedString *text = [[NSAttributedString alloc] initWithString:@"helo C:\\pict"];
+    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeRTF: rtfWith(text), NSPasteboardTypeString: text.string});
+    installProofdRunning(@"sed s/helo/hello/");
+    proofreadClipboard(clipboard);
+    expect([[clipboard stringForType:NSPasteboardTypeString] isEqualToString:@"hello C:\\pict"], @"a path that reads like a picture in RTF is text");
+    [clipboard releaseGlobally];
+}
+
+static void expectTheCardToShowTheBulletsThatArePasted(void) {
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.textLists = @[[[NSTextList alloc] initWithMarkerFormat:NSTextListMarkerDisc options:0]];
+    NSAttributedString *list = [[NSAttributedString alloc] initWithString:@"\t•\thelo\n\t•\ttwo" attributes:@{NSParagraphStyleAttributeName: paragraph}];
+    NSDictionary *copy = @{NSPasteboardTypeRTF: rtfWith(list), NSPasteboardTypeString: @"helo\ntwo"};
+    installProofdRunning(@"sed 's/•/BROKEN/; s/helo/hello/'");
+    NSPasteboard *clipboard = clipboardWith(copy);
+    proofreadClipboard(clipboard);
+    expect([shownOutcome isEqualToString:@"\t•\t[-helo-]{+hello+}\n\t•\ttwo"], [NSString stringWithFormat:@"shows the bullets, showed %@", shownOutcome]);
+    [clipboard releaseGlobally];
+
+    installProofdRunning(@"cat");
+    expectClipboardKept(copy, @"no changes");
+    installProofdRunning(@"tr '\n' ' '");
+    expectClipboardKept(copy, @"Unexpected reply");
+}
+
 static void expectTheClipboardToBeKeptWithoutAFix(void) {
     installProofdRunning(@"cat");
     expectClipboardKept(@{NSPasteboardTypeString: @"nothing to fix"}, @"no changes");
@@ -300,10 +382,26 @@ static void expectUnsuitableCopiesToStayOnTheMac(void) {
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", @"org.nspasteboard.ConcealedType": @""}, @"Contains a password");
     expectClipboardKept(@{NSPasteboardTypeString: @" \n"}, @"No text copied");
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"<a href=x>helo"}, @"Unsupported format");
-    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"<b>helo</b>", NSPasteboardTypeRTF: @"{\\rtf1 helo}"},
-                        @"Unsupported format");
-    for (NSPasteboardType rich in @[NSPasteboardTypeRTF, NSPasteboardTypeRTFD]) {
-        expectClipboardKept(@{NSPasteboardTypeString: @"helo", rich: @"{\\rtf1 helo}"}, @"Unsupported format");
+    NSString *rtf = @"{\\rtf1 helo}";
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeRTFD: rtf}, @"Unsupported format");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"<b>helo</b>", NSPasteboardTypeRTF: @""}, @"Unsupported format");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeRTF: rtf, NSPasteboardTypeTIFF: @"x"}, @"Unsupported format");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeRTF: rtf, NSPasteboardTypeFileURL: @"file:///helo.txt"}, @"No text copied");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeRTF: rtf, @"org.nspasteboard.ConcealedType": @""}, @"Contains a password");
+    expectClipboardKept(@{NSPasteboardTypeString: [NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter], NSPasteboardTypeRTF: rtf},
+                        @"Contains an image or emoji");
+    for (NSString *picture in @[@"{\\rtf1 helo {\\b bold}{\\pict\\pngblip 89}}", @"{\\rtf1 helo {\\b bold}{\\object{\\*\\objdata 01}}}"]) {
+        expectClipboardKept(@{NSPasteboardTypeString: @"helo bold", NSPasteboardTypeRTF: picture}, @"Contains an image or emoji");
+    }
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo \uFFFC there docs", NSPasteboardTypeRTF: rtfWith(boldHeloThereAndLinkedDocs())}, @"Contains an image or emoji");
+    for (NSPasteboardType otherApps in @[@"org.libreoffice.text", @"com.microsoft.word", @"com.apple.iWork.TSPNativeData"]) {
+        expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeRTF: rtf, otherApps: @"x"}, @"Unsupported format");
+    }
+    NSFileWrapper *file = [[NSFileWrapper alloc] initRegularFileWithContents:[NSData data]];
+    file.preferredFilename = @"image.png";
+    NSTextAttachment *image = [[NSTextAttachment alloc] initWithFileWrapper:file];
+    for (NSData *rtfd in @[rtfdWith([NSAttributedString attributedStringWithAttachment:image]), [NSData data]]) {
+        expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeRTF: rtf, NSPasteboardTypeRTFD: rtfd}, @"Contains an image or emoji");
     }
     NSPasteboard *unreadable = clipboardWith(@{});
     [unreadable declareTypes:@[NSPasteboardTypeString] owner:nil];
@@ -456,6 +554,10 @@ int main(int argc, const char *argv[]) {
         expectTheAppToGetTheFocusBackBeforeProofreading();
         expectACopiedSlackMessageToKeepItsMention();
         expectACopiedTeamsMessageToKeepItsLink();
+        expectCopiedRichTextToKeepOnlyWhatWasFixed();
+        expectAnEmojiInHtmlToBeKept();
+        expectTextAboutPicturesToBeFixed();
+        expectTheCardToShowTheBulletsThatArePasted();
         expectTheClipboardToBeKeptWithoutAFix();
         expectUnsuitableCopiesToStayOnTheMac();
         expectTheCardToShowOnlyWhatIsPasted();

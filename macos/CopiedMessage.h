@@ -7,7 +7,9 @@ static const NSUInteger kMostCharacters = 100000;
 
 @protocol CopiedMessage <NSObject>
 
+// What the model gets, and the same text as it is pasted, with the bullets the model leaves out.
 @property (readonly) NSString *text;
+@property (readonly) NSString *originalText;
 
 + (nullable instancetype)messageOnPasteboard:(NSPasteboard *)pasteboard;
 - (nullable NSString *)textRevisedTo:(NSString *)revised;

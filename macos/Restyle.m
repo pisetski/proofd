@@ -165,6 +165,11 @@ NSAttributedString *revisedTextStyledLike(NSAttributedString *original, NSString
     return withOriginalRuns(original, revised, sourceOf);
 }
 
+NSData *rtfOf(NSAttributedString *text) {
+    return [text RTFFromRange:NSMakeRange(0, text.length)
+           documentAttributes:@{NSDocumentTypeDocumentAttribute: NSRTFTextDocumentType}];
+}
+
 void enumerateDifferences(NSString *original, NSString *revised, void (^block)(NSRange original, NSRange revised)) {
     NSData *originalChars = charactersOf(original), *revisedChars = charactersOf(revised);
     NSData *originalTokens = wordsAndComposedCharacters(original, originalChars);
