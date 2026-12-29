@@ -43,13 +43,13 @@ is Qwen3 4B, a local model that runs in [llama.cpp](https://github.com/ggml-org/
 2. Check the changes in the card by the pointer.
 3. Press <kbd>Command</kbd> <kbd>V</kbd> to paste the corrected text.
 
-To keep the original, don't paste. This works in Slack, Teams, and apps that copy plain
-text. The [guide](docs/guide.md#proofread-the-clipboard) has the details.
+To keep the original, don't paste. The [guide](docs/guide.md#proofread-the-clipboard) has
+the details.
 
 ### Proofread Selection
 
-Use this in apps that copy formatted text, like Mail, Notes, and Safari. It replaces the
-text right away, without showing the changes first.
+This replaces the text right away, without showing the changes first. It also works in some
+apps whose copies **Proofread Clipboard** can't edit.
 
 Select text and press <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>,</kbd>, or right-click
 and choose **Services › Proofread Selection**. A badge by the pointer shows when it's
@@ -101,8 +101,8 @@ account. It never signs in for you, and the provider's terms and usage limits ap
 
 ## Limitations
 
-- **Proofread Clipboard** can't edit what apps like Mail, Notes, and Safari copy. It leaves
-  the clipboard alone there.
+- **Proofread Clipboard** can't edit some copies, like part of a note with an image in it. It
+  leaves the clipboard alone then. It hasn't been tested in Excel or Word.
 - **Proofread Selection** works only in apps that support the macOS Services menu. In
   Firefox and Chromium-based apps, like Chrome, Slack, and Teams, it loses links and mixed
   styles. If nothing is selected, some apps, like Firefox, send the whole field.

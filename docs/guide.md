@@ -137,9 +137,10 @@ rewriter: [the reply check](#how-it-checks-a-reply) still applies.
 
 ## Proofread the clipboard
 
-**Proofread Clipboard** shows the changes before you paste. In Slack, Teams, and browsers
-like Chrome, it also keeps links, mentions, and emoji. **Proofread Selection** loses them
-there, because those apps give the Services menu only plain text.
+**Proofread Clipboard** shows the changes before you paste. It keeps bold, links, lists, and
+tables in apps like Notes, Mail, TextEdit, and Safari. In Slack, Teams, and browsers like
+Chrome, it also keeps links, mentions, and emoji. **Proofread Selection** loses them there,
+because those apps give the Services menu only plain text.
 
 1. Select the message, hold <kbd>Command</kbd>, and press <kbd>C</kbd> twice.
 2. A card shows what changed: the old words crossed out, the new ones in green.
@@ -166,10 +167,13 @@ proofd. Add those again after you paste.
 
 Slack works in its app and in browsers based on Chromium, not in Safari or Firefox.
 
-proofd corrects the text and leaves links, mentions, emoji, images, code, and quoted
-messages as they are. If it can't, it leaves the clipboard alone. For apps like Notes and
-Mail, use **Proofread Selection**, which keeps their formatting. proofd won't read a
-password that a password manager marked as one.
+In Slack, Teams, and browsers like Chrome, proofd corrects the text and leaves links,
+mentions, emoji, images, code, and quoted messages as they are. In apps like Notes and Mail,
+it corrects all the text you copied, including quotes. It refuses a copy that has an image
+in it, or both a list and a table from Notes. It hasn't been tested in Excel or Word.
+
+If proofd can't edit a copy, it leaves the clipboard alone. It won't read a password that a
+password manager marked as one.
 
 ## Troubleshooting
 
@@ -183,7 +187,7 @@ When something fails, the badge shows a short reason. The details are in
 | Can't start provider | Set `provider_bin` in the config to the full path of the CLI.              |
 | Provider error       | Check the log, e.g. for an expired login or wrong `base_url`.              |
 | Timed out            | Select less text, or use a faster model.                                   |
-| Unsupported format   | Use **Proofread Selection**. The app copies in a format proofd can't edit. |
+| Unsupported format   | Try **Proofread Selection**. The app copies in a format proofd can't edit. |
 | Can't read clipboard | Allow proofd to read the clipboard in System Settings › Privacy & Security. |
 | Clipboard changed    | Copy the text again. Something else was copied while proofd ran.           |
 | Unexpected reply     | Try again. The model's reply wasn't a revision of your text.               |
