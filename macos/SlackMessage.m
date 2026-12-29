@@ -28,15 +28,15 @@ static BOOL isEditableStyle(NSDictionary *attributes) {
 }
 
 static BOOL isEditableLineStyle(NSDictionary *attributes) {
-    return hasOnly(attributes, @[@"list", @"indent", @"blockquote"]);
+    return hasOnly(attributes, @[@"list", @"indent"]);
 }
 
 static BOOL isLineBreak(NSDictionary *op) {
     return [op[@"insert"] isEqual:@"\n"];
 }
 
-static BOOL endsCodeLine(NSDictionary *op) {
-    return isLineBreak(op) && op[@"attributes"][@"code-block"];
+static BOOL endsCodeOrQuoteLine(NSDictionary *op) {
+    return isLineBreak(op) && (op[@"attributes"][@"code-block"] || op[@"attributes"][@"blockquote"]);
 }
 
 static NSString *textOfOp(NSDictionary *op) {
@@ -64,16 +64,16 @@ static BOOL isPlainLineBreak(NSDictionary *op) {
     return isLineBreak(op) && [op[@"attributes"] count] == 0;
 }
 
-static BOOL holdsCode(Piece *piece) {
+static BOOL holdsCodeOrQuote(Piece *piece) {
     for (NSDictionary *op in piece.origin) {
-        if (endsCodeLine(op)) return YES;
+        if (endsCodeOrQuoteLine(op)) return YES;
     }
     return NO;
 }
 
-// The model gets one blank line in place of a code block and the blank lines around it, so it can't change the code.
-static void addToCodeBlock(NSArray<NSDictionary *> *line, NSMutableArray<Piece *> *pieces) {
-    if (holdsCode(pieces.lastObject)) {
+// The model gets one blank line in place of code or a quote and the blank lines around it, so it can't change them.
+static void addToHiddenBlock(NSArray<NSDictionary *> *line, NSMutableArray<Piece *> *pieces) {
+    if (holdsCodeOrQuote(pieces.lastObject)) {
         Piece *block = pieces.lastObject;
         pieces[pieces.count - 1] = [Piece locked:block.text origin:[block.origin arrayByAddingObjectsFromArray:line]];
         return;
@@ -97,12 +97,19 @@ static Piece *pieceOfOp(NSDictionary *op) {
     return isEditable ? [Piece editable:text origin:@[op]] : [Piece locked:text origin:@[op]];
 }
 
+// Without its line break, the line before would take the style of the line after.
+static void lockLineBreakBefore(NSMutableArray<Piece *> *pieces) {
+    Piece *last = pieces.lastObject;
+    if (last) pieces[pieces.count - 1] = [Piece locked:last.text origin:last.origin];
+}
+
 static void addLine(NSArray<NSDictionary *> *line, NSMutableArray<Piece *> *pieces) {
     NSDictionary *style = isLineBreak(line.lastObject) ? line.lastObject[@"attributes"] : nil;
-    BOOL isBlankAfterCode = line.count == 1 && isPlainLineBreak(line.lastObject) && holdsCode(pieces.lastObject);
-    if (endsCodeLine(line.lastObject) || isBlankAfterCode) {
-        addToCodeBlock(line, pieces);
+    BOOL isBlankAfterHiddenBlock = line.count == 1 && isPlainLineBreak(line.lastObject) && holdsCodeOrQuote(pieces.lastObject);
+    if (endsCodeOrQuoteLine(line.lastObject) || isBlankAfterHiddenBlock) {
+        addToHiddenBlock(line, pieces);
     } else if (isEditableStyle(style) || isEditableLineStyle(style)) {
+        if (style.count > 0) lockLineBreakBefore(pieces);
         for (NSDictionary *op in line) [pieces addObject:pieceOfOp(op)];
     } else {
         [pieces addObject:[Piece locked:textOfOps(line) origin:line]];

@@ -203,7 +203,14 @@ static void expectClipboardKept(NSDictionary<NSPasteboardType, id> *copies, NSSt
 
 static void expectCopiedTextToBeFixedOnTheClipboard(void) {
     installProofdRunning(@"sed s/helo/hello/");
-    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeString: @"helo there"});
+    NSPasteboard *clipboard = clipboardWith(@{
+        NSPasteboardTypeString: @"helo there",
+        NSPasteboardTypeURL: @"https://a.com",
+        @"com.apple.is-remote-clipboard": @"",
+        @"org.chromium.source-url": @"https://a.com",
+        @"org.nspasteboard.source": @"com.example.app",
+        @"dyn.ah62d4rv4gk8y": @"x",
+    });
     NSString *error = proofreadClipboard(clipboard);
     NSString *left = [clipboard stringForType:NSPasteboardTypeString];
     expect([left isEqualToString:@"hello there"], [NSString stringWithFormat:@"the copied text is fixed, got %@", left]);
@@ -269,6 +276,8 @@ static void expectUnsuitableCopiesToStayOnTheMac(void) {
     }
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", @"org.w3.web-custom-format.map": @"{}"}, @"Unsupported format");
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"helo", @"org.w3.web-custom-format.map": @"{}"}, @"Unsupported format");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo", @"com.trolltech.anymime.application--x-td-field-tags": @"x"}, @"Unsupported format");
+    expectClipboardKept(@{@"com.example.drawing": @"x"}, @"No text copied");
     NSData *privateFormat = encodedChromiumCustomData(@{@"other/app": @"helo"});
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", kChromiumCustomDataType: privateFormat}, @"Unsupported format");
     expectClipboardKept(@{NSPasteboardTypeString: [NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter]},

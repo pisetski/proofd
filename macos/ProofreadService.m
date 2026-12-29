@@ -131,6 +131,14 @@ static BOOL holdsAnyOf(NSArray<NSPasteboardType> *types, NSPasteboard *clipboard
     return [clipboard availableTypeFromArray:types] != nil;
 }
 
+static BOOL holdsAnotherAppsFormat(NSPasteboard *clipboard) {
+    NSString *pattern = @"^(?!(public|com\\.apple|dyn|org\\.chromium|org\\.nspasteboard)\\.)[^ ]+\\.";
+    for (NSPasteboardType type in clipboard.types) {
+        if ([type rangeOfString:pattern options:NSRegularExpressionSearch].location != NSNotFound) return YES;
+    }
+    return NO;
+}
+
 static id<CopiedMessage> copiedMessageOn(NSPasteboard *clipboard) {
     return [SlackMessage messageOnPasteboard:clipboard] ?: [HtmlMessage messageOnPasteboard:clipboard];
 }
@@ -213,7 +221,9 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
 
     BOOL isUnsupported = holdsAnyOf(@[NSPasteboardTypeRTF, NSPasteboardTypeRTFD, kSafariCustomDataType, kFirefoxCustomDataType, kWebCustomFormatsType], _clipboard);
     id<CopiedMessage> message = isUnsupported ? nil : copiedMessageOn(_clipboard);
-    if (!message && (isUnsupported || holdsAnyOf(@[NSPasteboardTypeHTML, kChromiumCustomDataType], _clipboard))) {
+    BOOL holdsText = [_clipboard.types containsObject:NSPasteboardTypeString];
+    BOOL holdsMore = holdsAnyOf(@[NSPasteboardTypeHTML, kChromiumCustomDataType], _clipboard) || (holdsText && holdsAnotherAppsFormat(_clipboard));
+    if (!message && (isUnsupported || holdsMore)) {
         serviceLog(@"Unsupported clipboard format: %@", [_clipboard.types componentsJoinedByString:@", "]);
         *failure = [ProofreadFailure failureWithPillReason:@"Unsupported format" serviceError:@"proofd can't keep the formatting"];
         return NO;

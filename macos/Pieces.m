@@ -67,20 +67,39 @@ static NSRange rangeAsWholeWords(NSString *lockedText, NSString *found) {
     return [found rangeOfString:pattern options:NSRegularExpressionSearch];
 }
 
+static BOOL runsInto(NSString *text, NSString *next) {
+    NSCharacterSet *lineBreaks = [NSCharacterSet newlineCharacterSet];
+    return text.length > 0 && next.length > 0 && ![lineBreaks characterIsMember:[text characterAtIndex:text.length - 1]] &&
+           ![lineBreaks characterIsMember:[next characterAtIndex:0]];
+}
+
+static BOOL putsASpaceBack(NSArray<Piece *> *pieces, NSUInteger index, NSArray<NSString *> *texts) {
+    NSString *lockedText = pieces[index].text;
+    return ([lockedText hasPrefix:@" "] && runsInto(texts[index - 1], lockedText)) ||
+           ([lockedText hasSuffix:@" "] && runsInto(lockedText, texts[index + 1]));
+}
+
 // The alignment counts text added beside a locked piece as part of that piece.
 NSArray<NSString *> *textsOfPiecesRevisedTo(NSArray<Piece *> *pieces, NSString *revised) {
     if (textOfPieces(pieces).length == 0) return nil;
     NSArray<NSMutableString *> *texts = splitByAlignment(pieces, revised);
+    NSMutableIndexSet *withoutEdgeSpaces = [NSMutableIndexSet indexSet];
     for (NSUInteger i = 0; i < pieces.count; i++) {
         if (!pieces[i].locked) continue;
         NSString *lockedText = pieces[i].text, *found = [texts[i] copy];
         NSRange kept = rangeAsWholeWords(lockedText, found);
         if (kept.location == NSNotFound) kept = [found rangeOfString:lockedText options:NSLiteralSearch];
-        if (kept.location == NSNotFound) kept = rangeWithoutEdgeSpaces(lockedText, found);
+        if (kept.location == NSNotFound) {
+            kept = rangeWithoutEdgeSpaces(lockedText, found);
+            [withoutEdgeSpaces addIndex:i];
+        }
         if (kept.location == NSNotFound) return nil;
         [texts[i - 1] appendString:[found substringToIndex:kept.location]];
         [texts[i + 1] insertString:[found substringFromIndex:NSMaxRange(kept)] atIndex:0];
         [texts[i] setString:lockedText];
     }
-    return texts;
+    NSUInteger spoiled = [withoutEdgeSpaces indexPassingTest:^BOOL(NSUInteger i, BOOL *stop) {
+        return putsASpaceBack(pieces, i, texts);
+    }];
+    return spoiled == NSNotFound ? texts : nil;
 }

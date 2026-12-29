@@ -127,6 +127,19 @@ static void expectAnythingElseToBeLocked(void) {
                   @[plain(@"run "), styled(@"mkae", @"\"code\":true"), plain(@" again")]);
 }
 
+static void expectQuotesToStayOutOfTheModelsReach(void) {
+    NSString *quoteEnd = styled(@"\\n", @"\"blockquote\":true");
+    expectRevised(@[plain(@"helo\\nteh quote"), quoteEnd, plain(@"ok teh\\n")], @"helo\n\nok teh\n", @"hello\n\nok the\n",
+                  @[plain(@"hello\\nteh quote"), quoteEnd, plain(@"ok the\\n")]);
+}
+
+static void expectALineToStayOutOfTheListBelowIt(void) {
+    NSString *listItem = styled(@"\\n", @"\"list\":\"bullet\"");
+    expectRefused(@[plain(@"teh plan\\nitem"), listItem], @"the plan item\n");
+    expectRevised(@[plain(@"teh plan\\nitem"), listItem], @"teh plan\nitem\n", @"the plan\nitem\n", @[plain(@"the plan\\nitem"), listItem]);
+    expectRevised(@[plain(@"teh\\nplan")], @"teh\nplan", @"the plan", @[plain(@"the plan")]);
+}
+
 static void expectEveryCopyToGetTheFix(void) {
     SlackMessage *message = slackMessage(messageOf(@[plain(@"helo "), kLink, plain(@" "), kEmoji]));
     NSDictionary<NSPasteboardType, NSData *> *data = [message pasteboardDataRevisedTo:@"hello a.com/teh :wave:"];
@@ -174,6 +187,8 @@ int main(void) {
         expectOnlyTextToChange();
         expectStylesToStay();
         expectAnythingElseToBeLocked();
+        expectQuotesToStayOutOfTheModelsReach();
+        expectALineToStayOutOfTheListBelowIt();
         expectEveryCopyToGetTheFix();
         expectALinkInSeveralStylesToBeWrittenOnce();
         expectUnknownFormatsToBeRefused();

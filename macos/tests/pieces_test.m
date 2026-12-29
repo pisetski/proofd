@@ -44,6 +44,12 @@ static void expectTextAddedBesideALockedPieceToStayOutOfIt(void) {
 
 static void expectSpacesAtTheEdgeOfALockedPieceToBeOptional(void) {
     expectRevision(@[editable(@"see teh "), locked(@"docs "), editable(@"\nwrld")], @"see the docs\nworld", @"see the |docs |\nworld");
+    expectRevision(@[editable(@"see "), locked(@"docs "), editable(@"more")], @"see docs, more", @"refused");
+    expectRevision(@[editable(@"see "), locked(@"docs "), locked(@"@Ann")], @"see docs, @Ann", @"refused");
+    expectRevision(@[editable(@"see"), locked(@" docs"), editable(@" more")], @"see:docs more", @"refused");
+    expectRevision(@[editable(@"see"), locked(@"\n"), locked(@" docs"), editable(@" more")], @"see\ndocs more", @"see|\n|| docs| more");
+    expectRevision(@[editable(@"see "), locked(@"docs ")], @"see docs", @"see |docs |");
+    expectRevision(@[editable(@"see\n"), locked(@" docs")], @"see\ndocs", @"see\n| docs|");
     expectRevision(@[editable(@"a"), locked(@"\n"), editable(@"b")], @"a b", @"refused");
     expectRevision(@[locked(@"line\n"), editable(@"wrld")], @"line world", @"refused");
 }

@@ -52,6 +52,10 @@ static BOOL startsWithWord(NSString *text) {
     return [[NSCharacterSet alphanumericCharacterSet] characterIsMember:[text characterAtIndex:0]];
 }
 
+static BOOL attachesToTheWordBefore(NSString *text) {
+    return [@" ,.;:!?)…" containsString:[text substringToIndex:1]];
+}
+
 static BOOL endsWithWord(NSString *text) {
     return [[NSCharacterSet alphanumericCharacterSet] characterIsMember:[text characterAtIndex:text.length - 1]];
 }
@@ -142,10 +146,17 @@ static Piece *editablePiece(NSUInteger start, NSArray<HtmlUnit *> *units) {
     return [value hasPrefix:@"pre"] || [value isEqualToString:@"break-spaces"];
 }
 
+- (BOOL)isShownAsBlock {
+    if (isBlock(self.name)) return YES;
+    NSString *pattern = @"display\\s*:\\s*(block|flex|flow-root|grid|list-item|table)(?![\\w-])";
+    NSString *style = [self attribute:@"style"];
+    return style && [style rangeOfString:pattern options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].location != NSNotFound;
+}
+
 - (BOOL)isEditable {
     BOOL isTeamsObject = [[self attribute:@"itemtype"] containsString:@"schema.skype.com"];
     BOOL isReadOnly = [[self attribute:@"contenteditable"].lowercaseString isEqualToString:@"false"];
-    return (isEditableInline(self.name) || (isBlock(self.name) && ![self.name isEqualToString:@"pre"])) && !isTeamsObject && !isReadOnly;
+    return (isEditableInline(self.name) || (isBlock(self.name) && ![names(@"blockquote pre") containsObject:self.name])) && !isTeamsObject && !isReadOnly;
 }
 
 @end
@@ -166,7 +177,7 @@ typedef NS_ENUM(NSInteger, Reading) {
     BOOL _continuesLine;
     BOOL _startsWithLineBreak;
     BOOL _followsImage;
-    NSMutableArray<NSString *> *_openElements;
+    NSMutableArray<HtmlTag *> *_openElements;
     NSMutableArray<NSNumber *> *_keptLineBreaksOutside;
     NSUInteger _position;
     NSMutableArray<Piece *> *_pieces;
@@ -264,7 +275,8 @@ typedef NS_ENUM(NSInteger, Reading) {
         _lineHasContent = NO;
         return YES;
     }
-    if (isBlock(tag.name)) [self endBlock];
+    BOOL isShownAsBlock = tag.isShownAsBlock;
+    if (isShownAsBlock) [self endBlock];
     if (_reading == ReadingForPlainCopy) [self separateCellsAt:tag];
     if (isNeverShown(tag.name) && !tag.closes) return [self skipPast:[@"</" stringByAppendingString:tag.name]] && [self skipPast:@">"];
     if (tag.closes) {
@@ -279,7 +291,10 @@ typedef NS_ENUM(NSInteger, Reading) {
         [self enterElementOf:tag];
         return YES;
     }
-    return isBlock(tag.name) ? [self lockBlockOf:tag from:start] : [self lockElementOf:tag from:start];
+    if (isBlock(tag.name)) return [self lockBlockOf:tag from:start];
+    if (![self lockElementOf:tag from:start]) return NO;
+    if (isShownAsBlock) [self endBlock];
+    return YES;
 }
 
 - (void)separateCellsAt:(HtmlTag *)tag {
@@ -301,17 +316,18 @@ typedef NS_ENUM(NSInteger, Reading) {
 }
 
 - (void)enterElementOf:(HtmlTag *)tag {
-    [_openElements addObject:tag.name];
+    [_openElements addObject:tag];
     [_keptLineBreaksOutside addObject:@(_keepsLineBreaks)];
     _keepsLineBreaks = [tag keepsLineBreaksInside:_keepsLineBreaks];
 }
 
 - (void)leaveElement:(NSString *)name {
     NSUInteger index = [_openElements indexOfObjectWithOptions:NSEnumerationReverse
-                                                   passingTest:^BOOL(NSString *open, NSUInteger i, BOOL *stop) {
-        return [open isEqualToString:name];
+                                                   passingTest:^BOOL(HtmlTag *open, NSUInteger i, BOOL *stop) {
+        return [open.name isEqualToString:name];
     }];
     if (index == NSNotFound) return;
+    if (_openElements[index].isShownAsBlock) [self endBlock];
     _keepsLineBreaks = _keptLineBreaksOutside[index].boolValue;
     NSRange left = NSMakeRange(index, _openElements.count - index);
     [_openElements removeObjectsInRange:left];
@@ -416,7 +432,7 @@ typedef NS_ENUM(NSInteger, Reading) {
             return;
         }
         HtmlUnit *last = _units.lastObject;
-        BOOL followsSpace = last ? isCollapsibleSpace(last.html) : [self endsWithSpace];
+        BOOL followsSpace = last ? isCollapsibleSpace(last.html) : !_followsImage && [self endsWithSpace];
         if (!_keepsLineBreaks && (!_lineHasContent || followsSpace)) {
             last.html = [last.html stringByAppendingString:[_html substringWithRange:range]];
             return;
@@ -439,7 +455,10 @@ typedef NS_ENUM(NSInteger, Reading) {
 
 - (void)endLine {
     [self endText];
-    if (_lineBreaks > 0) return;
+    [self hideTrailingPadding];
+}
+
+- (void)hideTrailingPadding {
     while (_pieces.count > 0 && isPadding(_pieces.lastObject.text)) [_pieces removeLastObject];
     Piece *last = _pieces.lastObject;
     if (!last || last.locked) return;
@@ -449,11 +468,19 @@ typedef NS_ENUM(NSInteger, Reading) {
     [_pieces addObject:editablePiece([last.origin range].location, units)];
 }
 
+- (void)hideLeadingPadding {
+    while (_units.count > 0 && isPadding(_units[0].text)) {
+        _unitsStart += _units[0].html.length;
+        [_units removeObjectAtIndex:0];
+    }
+}
+
 - (void)endText {
+    BOOL startsLine = _lineBreaks > 0 || (_pieces.count == 0 && !_continuesLine);
+    if (startsLine && _reading == ReadingForModel && (_followsImage || !_keepsLineBreaks)) [self hideLeadingPadding];
     if (_units.count == 0) return;
     Piece *piece = editablePiece(_unitsStart, _units);
     [_units removeAllObjects];
-    BOOL startsLine = _lineBreaks > 0 || (_pieces.count == 0 && !_continuesLine);
     BOOL isIndentation = _keepsLineBreaks && _reading == ReadingForPlainCopy;
     if (!startsLine || isIndentation || !isBlank(piece.text)) [self addPiece:piece];
 }
@@ -467,6 +494,8 @@ typedef NS_ENUM(NSInteger, Reading) {
         // Models shorten longer runs of blank lines.
         NSUInteger shown = _reading == ReadingForModel ? MIN(_lineBreaks, 2) : _lineBreaks;
         [_pieces addObject:lockedPiece([@"" stringByPaddingToLength:shown withString:@"\n" startingAtIndex:0], beforePiece)];
+    } else if (_followsImage && attachesToTheWordBefore(piece.text)) {
+        [self hideTrailingPadding];
     } else if (_followsImage && endsWithWord(textBefore) && startsWithWord(piece.text)) {
         [_pieces addObject:lockedPiece(@" ", beforePiece)];
     }
@@ -496,7 +525,7 @@ static BOOL holdsAPrivateFormat(NSPasteboard *pasteboard) {
 }
 
 + (instancetype)messageOnPasteboard:(NSPasteboard *)pasteboard {
-    if (holdsAPrivateFormat(pasteboard)) return nil;
+    if (holdsAPrivateFormat(pasteboard) || pasteboard.pasteboardItems.count > 1) return nil;
     NSData *data = [pasteboard dataForType:NSPasteboardTypeHTML];
     NSString *html = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
     if (!html) return nil;
@@ -525,7 +554,8 @@ static NSString *htmlOfUnitsRevisedTo(NSArray<HtmlUnit *> *units, NSString *revi
                                 options:NSStringEnumerationByComposedCharacterSequences
                              usingBlock:^(NSString *character, NSRange range, NSRange enclosing, BOOL *stop) {
         HtmlUnit *unit = units[[[aligned attribute:kUnitIndex atIndex:range.location effectiveRange:nil] unsignedIntegerValue]];
-        [html appendString:[unit.text isEqualToString:character] ? unit.html : escaped(character)];
+        BOOL isUnescaped = [unit.html isEqualToString:unit.text];
+        [html appendString:[unit.text isEqualToString:character] && !isUnescaped ? unit.html : escaped(character)];
     }];
     return html;
 }

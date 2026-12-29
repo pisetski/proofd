@@ -70,6 +70,7 @@ static void expectAnythingButTextToBeLocked(void) {
                   @"<p>hello</p><pre itemid=\"codeBlock\"><code>teh code\nadn more</code></pre><p>world</p>");
     expectRead(@"<blockquote itemtype=\"http://schema.skype.com/Reply\"><p>teh quote</p></blockquote><p>ok</p>", @"ok");
     expectRead(@"a<pre>teh</pre>b", @"a\n\nb");
+    expectRead(@"<p>a</p><blockquote><p>teh quote</p></blockquote><p>b</p>", @"a\n\nb");
     expectRefused(@"hi <span itemtype=\"http://schema.skype.com/Mention\" itemid=\"0\">Jon Smtih</span>", @"hi Jon Smith");
     expectRefused(@"hi <span contenteditable=\"false\">Jon Smtih</span>", @"hi Jon Smith");
     expectRefused(@"hi <at-mention>Jon Smtih</at-mention>", @"hi Jon Smith");
@@ -92,6 +93,7 @@ static void expectLinesToReadAsTheyLook(void) {
     expectRead(@"a<br/><br>b", @"a\n\nb");
     expectRead(@"<br>a", @"a");
     expectRead(@"<p>a</p><p>&nbsp;<b>x</b></p>", @"a\nx");
+    expectRead(@"<p>a</p><p>&nbsp;x</p>", @"a\nx");
     expectRead(@"<p>a</p><p><img src=x></p><p>b</p>", @"a\n\nb");
     expectRead(@"<div style=\"white-space: pre\">a\n  b</div>", @"a\n  b");
     expectRead(@"<p>a</p><p>&nbsp;</p><p>b</p>", @"a\n\nb");
@@ -106,7 +108,7 @@ static void expectSpecialCharactersToStayEscaped(void) {
     expectRevised(@"a &amp; b &lt;c&gt; helo&nbsp;x &#39;y&#x27;", @"a & b <c> helo x 'y'", @"a & b <c> hello x 'y'",
                   @"a &amp; b &lt;c&gt; hello&nbsp;x &#39;y&#x27;");
     expectRevised(@"R D and x", @"R D and x", @"R&D and <x>", @"R&amp;D and &lt;x&gt;");
-    expectRead(@"a & b < c &nope d", @"a & b < c &nope d");
+    expectRevised(@"a & b < c &nope d", @"a & b < c &nope d", @"a &b <c &nope d", @"a &amp;b &lt;c &amp;nope d");
     expectRead(@"<b title=\"a > b\">x</b><!-- a > b --><style>p > a {}</style>y", @"xy");
     expect(messageIn(@"a &hellip; b") == nil, @"an entity it can't read is refused");
 }
@@ -146,6 +148,7 @@ static void expectThePlainCopyToKeepTheIndentationOfCode(void) {
     expectPlainCopy(@"<p>helo</p><pre><code>  <b>a</b>\n  \n<i>  </i>\n\tb \tc</code></pre>", @"hello", @"hello\n  a\n\n\n\tb \tc");
     expectPlainCopy(@"<p>helo\n    <b>x</b>\ty</p>", @"hello x y", @"hello x y");
     expectPlainCopy(@"<p>helo</p><p>&nbsp;</p>", @"hello", @"hello");
+    expectPlainCopy(@"<p>helo</p><p>&nbsp;b</p>", @"hello\nb", @"hello\n b");
 }
 
 static void expectThePlainCopyOfATableToKeepItsColumns(void) {
@@ -187,6 +190,29 @@ static void expectWordsAndLinesNotToRunTogether(void) {
     expectRead(@"start<a href=\"x\"><h3>One</h3></a>", @"start\nOne");
 }
 
+static void expectTheSpaceBesideAnImageToStay(void) {
+    expectRevised(@"<p>hi</p><p><img src=x> grats teh team</p>", @"hi\ngrats teh team", @"hi\ngrats the team",
+                  @"<p>hi</p><p><img src=x> grats the team</p>");
+    expectRevised(@"<img src=x>&nbsp;helo", @"helo", @"hello", @"<img src=x>&nbsp;hello");
+    expectRevised(@"chek <img src=x>, thx", @"chek, thx", @"check, thx", @"check <img src=x>, thx");
+    expectRevised(@"loook <img src=x> <img src=y> (ok)", @"loook (ok)", @"look (ok)", @"look <img src=x> <img src=y> (ok)");
+    expectRead(@"look <img src=x>ok", @"look ok");
+    expectRead(@"look <img src=x> :)", @"look :)");
+    expectRead(@"<b>look</b> <img src=x>, ok", @"look, ok");
+    expectRead(@"<a href=y>docs</a> <img src=x>, ok", @"docs, ok");
+    expectRead(@"<p>look <img src=x></p><p>ok</p>", @"look\nok");
+    expectRead(@"<div style=\"white-space: pre\"><img src=x> a\n  b</div>", @"a\n  b");
+}
+
+static void expectElementsShownAsBlocksToStartALine(void) {
+    expectRead(@"<span style=\"display:block\">One</span><span style=\"color: red; DISPLAY : Flex\">Two</span>three", @"One\nTwo\nthree");
+    expectRead(@"a<a href=x style=\"display: block\">docs</a>b", @"a\ndocs\nb");
+    expectRead(@"a<b style=\"display: block\">b<i>c</i>d</b>e", @"a\nbcd\ne");
+    expectRead(@"a<b style=\"display: inline-block\">b</b>c", @"abc");
+    expectRead(@"a<b style=\"display: block ruby\">b</b><b style=\"display:table-cell\">c</b>", @"a\nb\nc");
+    expectRead(@"a<b style=\"display:table-cell\">c</b>", @"ac");
+}
+
 static void expectBlankLinesToReadAsOne(void) {
     NSString *html = @"<p>%@</p><p>&nbsp;</p><p>&nbsp;</p><p>wrld</p>";
     expectRevised([NSString stringWithFormat:html, @"helo"], @"helo\n\nwrld", @"hello\n\nwrld", [NSString stringWithFormat:html, @"hello"]);
@@ -197,6 +223,20 @@ static void expectBlankLinesToReadAsOne(void) {
 static void expectCaptionsToBeFixed(void) {
     expectRevised(@"<figure><img src=\"x\"><figcaption>teh cap</figcaption></figure>", @"teh cap", @"the cap",
                   @"<figure><img src=\"x\"><figcaption>the cap</figcaption></figure>");
+}
+
+static void expectSeveralCopiedItemsToBeRefused(void) {
+    NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
+    [pasteboard clearContents];
+    NSMutableArray<NSPasteboardItem *> *items = [NSMutableArray array];
+    for (NSString *html in @[@"<p>one</p>", @"<p>two</p>"]) {
+        NSPasteboardItem *item = [[NSPasteboardItem alloc] init];
+        [item setString:html forType:NSPasteboardTypeHTML];
+        [items addObject:item];
+    }
+    [pasteboard writeObjects:items];
+    expect([HtmlMessage messageOnPasteboard:pasteboard] == nil, @"several copied items are refused");
+    [pasteboard releaseGlobally];
 }
 
 static void expectAnotherAppsPrivateFormatToBeRefused(void) {
@@ -232,8 +272,11 @@ int main(void) {
         expectAMarkThatStartsATextToStayWithIt();
         expectLineBreaksToFollowTheStyleOfTheirElement();
         expectWordsAndLinesNotToRunTogether();
+        expectTheSpaceBesideAnImageToStay();
+        expectElementsShownAsBlocksToStartALine();
         expectBlankLinesToReadAsOne();
         expectCaptionsToBeFixed();
+        expectSeveralCopiedItemsToBeRefused();
         expectAnotherAppsPrivateFormatToBeRefused();
         expectALargeCopyToBeReadQuickly();
         return failures == 0 ? 0 : 1;
