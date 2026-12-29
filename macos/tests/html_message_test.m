@@ -284,14 +284,20 @@ static void expectReadingToStopWhenTheTextIsTooLong(void) {
     expect([plain hasSuffix:@"x\nb"], @"a long code block stays whole");
 }
 
-static void expectALargeCopyToBeReadQuickly(void) {
-    NSString *image = [@"" stringByPaddingToLength:3000000 withString:@"iVBORw0KGgo" startingAtIndex:0];
+static double secondsToReadACopyWith(int links) {
+    NSString *image = [@"" stringByPaddingToLength:600 * links withString:@"iVBORw0KGgo" startingAtIndex:0];
     NSMutableString *html = [NSMutableString stringWithFormat:@"<p>helo <img src=\"data:image/png;base64,%@\"></p>", image];
-    for (int i = 0; i < 5000; i++) [html appendString:@"<p style=\"margin: 0\">some <b>text</b> with <a href=\"x\">a link</a></p>\n"];
+    for (int i = 0; i < links; i++) [html appendString:@"<p style=\"margin: 0\">some <b>text</b> with <a href=\"x\">a link</a></p>\n"];
     clock_t start = clock();
     expect([messageIn(html).text hasPrefix:@"helo\nsome text"], @"a large copy is read");
-    double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
-    expect(seconds < 3, [NSString stringWithFormat:@"a large copy took %.1f s", seconds]);
+    return (double)(clock() - start) / CLOCKS_PER_SEC;
+}
+
+// Compares two sizes because a limit in seconds depends on the Mac: four times the size would take 16 times as long if it were quadratic.
+static void expectALargeCopyToTakeTimeInProportion(void) {
+    secondsToReadACopyWith(10);
+    double small = secondsToReadACopyWith(1250), large = secondsToReadACopyWith(5000);
+    expect(large < 8 * small, [NSString stringWithFormat:@"four times the copy took %.1f s instead of %.1f s", large, small]);
 }
 
 int main(void) {
@@ -319,7 +325,7 @@ int main(void) {
         expectSeveralCopiedItemsToBeRefused();
         expectAnotherAppsPrivateFormatToBeRefused();
         expectReadingToStopWhenTheTextIsTooLong();
-        expectALargeCopyToBeReadQuickly();
+        expectALargeCopyToTakeTimeInProportion();
         return failures == 0 ? 0 : 1;
     }
 }
