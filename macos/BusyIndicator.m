@@ -36,7 +36,6 @@ static NSPoint clampedIntoScreenUnderCursor(NSPoint origin, NSSize size, NSPoint
     for (NSScreen *screen in [NSScreen screens]) {
         if (!NSMouseInRect(cursor, screen.frame, NO)) continue;
         NSRect bounds = screen.visibleFrame;
-        if (origin.x + size.width > NSMaxX(bounds)) origin.x = cursor.x - kIndicatorCursorOffset - size.width;
         if (origin.y < NSMinY(bounds)) origin.y = cursor.y + kIndicatorCursorOffset;
         origin.x = MIN(MAX(origin.x, NSMinX(bounds)), NSMaxX(bounds) - size.width);
         origin.y = MIN(MAX(origin.y, NSMinY(bounds)), NSMaxY(bounds) - size.height);
@@ -259,7 +258,9 @@ static __weak CursorBusyIndicator *visibleIndicator;
         context.duration = shouldAnimateMotion() ? kGrowIntoCard : 0;
         [self->_panel.animator setFrame:grown display:YES];
     } completionHandler:^{
+        if (self->_closed) return;
         [self redisplayAndRecomputeShadow];
+        [self startFollowingCursor];
     }];
 }
 
