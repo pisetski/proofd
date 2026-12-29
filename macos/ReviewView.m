@@ -210,7 +210,8 @@ static NSString *describedCount(NSUInteger shown, NSUInteger all) {
     CGFloat labelBottom = floor(kPadding + (kKeyHeight - NSHeight(paste.frame)) / 2);
     [key setFrameOrigin:NSMakePoint(kPadding, kPadding)];
     [paste setFrameOrigin:NSMakePoint(NSMaxX(key.frame) + kFooterItemGap, labelBottom)];
-    [count setFrameOrigin:NSMakePoint(floor(kPadding + contentWidth - NSWidth(count.frame)), labelBottom)];
+    CGFloat countEnd = count.alignmentRectInsets.left + count.attributedStringValue.size.width;
+    [count setFrameOrigin:NSMakePoint(ceil(kPadding + contentWidth - countEnd), labelBottom)];
     [text setFrameOrigin:NSMakePoint(kPadding - kMarkOutset, kPadding + kKeyHeight + kFooterGap - kMarkOutset)];
     for (NSView *view in @[text, key, paste, count]) [self addSubview:view];
     _shownText = text.storage.string;

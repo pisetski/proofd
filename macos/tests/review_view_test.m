@@ -3,6 +3,8 @@
 
 static const CGFloat kTallestCard = 320;
 static const CGFloat kWidestCard = 420;
+static const CGFloat kFooterTop = 36;
+static const NSInteger kPixelsPerPoint = 8;
 
 static NSUInteger timesIn(NSString *text, NSString *word) {
     return [text componentsSeparatedByString:word].count - 1;
@@ -54,6 +56,36 @@ static void expectRemovedLineBreaksToBeSeen(void) {
     expect([card.shownText containsString:@"↵"] && [card.shownText hasSuffix:@"two"], card.shownText);
 }
 
+// How far the first and the last thing drawn in the footer are from the sides of the card.
+static NSEdgeInsets spaceBesideTheFooter(ReviewView *card) {
+    NSInteger width = (NSInteger)(NSWidth(card.frame) * kPixelsPerPoint), height = (NSInteger)(NSHeight(card.frame) * kPixelsPerPoint);
+    NSBitmapImageRep *drawn = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:width pixelsHigh:height bitsPerSample:8 samplesPerPixel:4
+                                                                        hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+    drawn.size = card.frame.size;
+    [card cacheDisplayInRect:card.bounds toBitmapImageRep:drawn];
+    NSInteger first = width, last = -1;
+    for (NSInteger y = height - (NSInteger)kFooterTop * kPixelsPerPoint; y < height; y++) {
+        for (NSInteger x = 0; x < width; x++) {
+            if (drawn.bitmapData[y * drawn.bytesPerRow + x * 4 + 3] < 10) continue;
+            first = MIN(first, x);
+            last = MAX(last, x);
+        }
+    }
+    return NSEdgeInsetsMake(0, (CGFloat)first / kPixelsPerPoint, 0, (CGFloat)(width - 1 - last) / kPixelsPerPoint);
+}
+
+static void expectTheFooterToReachBothSidesEqually(void) {
+    NSArray<ReviewView *> *cards = @[
+        [[ReviewView alloc] initWithReview:stretchesBetween(@"ok thx", @"Ok thx")],
+        [[ReviewView alloc] initWithReview:stretchesBetween(@"I has sent the reprot to @Dana", @"I have sent the report to @Dana")],
+        cardOfFixes(3), cardOfFixes(12), cardOfFixes(200),
+    ];
+    for (ReviewView *card in cards) {
+        NSEdgeInsets space = spaceBesideTheFooter(card);
+        expect(fabs(space.left - space.right) <= 1, [NSString stringWithFormat:@"\"%@\" is %g from the side, ⌘V is %g", card.shownCount, space.right, space.left]);
+    }
+}
+
 int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -61,6 +93,7 @@ int main(void) {
         expectOneHugeChangeToFit();
         expectAChangeAfterManyShortLinesToBeInView();
         expectRemovedLineBreaksToBeSeen();
+        expectTheFooterToReachBothSidesEqually();
         return failures == 0 ? 0 : 1;
     }
 }
