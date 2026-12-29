@@ -239,6 +239,11 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
         return NO;
     }
 
+    if (text.length > kMostCharacters) {
+        *failure = [ProofreadFailure failureWithPillReason:pillReasonForExitStatus(81) serviceError:@"The clipboard holds too much text"];
+        return NO;
+    }
+
     NSString *revised = revisedByBundledProofd(text, failure);
     if (!revised || [revised isEqualToString:text]) return NO;
     NSDictionary<NSPasteboardType, NSData *> *messageData = [message pasteboardDataRevisedTo:revised];

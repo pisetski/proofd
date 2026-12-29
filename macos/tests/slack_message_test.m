@@ -138,6 +138,17 @@ static void expectALineToStayOutOfTheListBelowIt(void) {
     expectRefused(@[plain(@"teh plan\\nitem"), listItem], @"the plan item\n");
     expectRevised(@[plain(@"teh plan\\nitem"), listItem], @"teh plan\nitem\n", @"the plan\nitem\n", @[plain(@"the plan\\nitem"), listItem]);
     expectRevised(@[plain(@"teh\\nplan")], @"teh\nplan", @"the plan", @[plain(@"the plan")]);
+    expectRefused(@[plain(@"teh plan\\nfoo"), styled(@"\\n", @"\"new\":true")], @"the plan foo\n");
+}
+
+static void expectBlankLinesToReadAsOne(void) {
+    NSString *listItem = styled(@"\\n", @"\"list\":\"bullet\"");
+    expectRevised(@[plain(@"helo\\n\\n\\n\\nwrld\\n")], @"helo\n\nwrld\n", @"hello\n\nworld\n", @[plain(@"hello\\n\\n\\n\\nworld\\n")]);
+    expectRevised(@[plain(@"helo\\n\\n\\n\\nitem"), listItem, plain(@"\\n\\n\\nwrld")], @"helo\n\nitem\n\nwrld", @"hello\n\nitem\n\nworld",
+                  @[plain(@"hello\\n\\n\\n\\nitem"), listItem, plain(@"\\n\\n\\nworld")]);
+    NSString *codeLine = styled(@"\\n", @"\"code-block\":true");
+    expectRevised(@[plain(@"helo\\n\\n\\n\\nls"), codeLine, plain(@"wrld")], @"helo\n\nwrld", @"hello\n\nworld",
+                  @[plain(@"hello\\n\\n\\n\\nls"), codeLine, plain(@"world")]);
 }
 
 static void expectEveryCopyToGetTheFix(void) {
@@ -189,6 +200,7 @@ int main(void) {
         expectAnythingElseToBeLocked();
         expectQuotesToStayOutOfTheModelsReach();
         expectALineToStayOutOfTheListBelowIt();
+        expectBlankLinesToReadAsOne();
         expectEveryCopyToGetTheFix();
         expectALinkInSeveralStylesToBeWrittenOnce();
         expectUnknownFormatsToBeRefused();

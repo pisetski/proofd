@@ -6,7 +6,10 @@
 static NSAttributedStringKey const kUnitIndex = @"UnitIndex";
 
 static NSSet<NSString *> *names(NSString *spaceSeparated) {
-    return [NSSet setWithArray:[spaceSeparated componentsSeparatedByString:@" "]];
+    static NSMutableDictionary<NSString *, NSSet<NSString *> *> *known;
+    if (!known) known = [NSMutableDictionary dictionary];
+    if (!known[spaceSeparated]) known[spaceSeparated] = [NSSet setWithArray:[spaceSeparated componentsSeparatedByString:@" "]];
+    return known[spaceSeparated];
 }
 
 static BOOL isEditableInline(NSString *tag) {
@@ -146,11 +149,25 @@ static Piece *editablePiece(NSUInteger start, NSArray<HtmlUnit *> *units) {
     return [value hasPrefix:@"pre"] || [value isEqualToString:@"break-spaces"];
 }
 
-- (BOOL)isShownAsBlock {
-    if (isBlock(self.name)) return YES;
-    NSString *pattern = @"display\\s*:\\s*(block|flex|flow-root|grid|list-item|table)(?![\\w-])";
+- (BOOL)isDisplayedAs:(NSString *)valuePattern {
+    NSString *pattern = [NSString stringWithFormat:@"display\\s*:\\s*(%@)(?![\\w-])", valuePattern];
     NSString *style = [self attribute:@"style"];
     return style && [style rangeOfString:pattern options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].location != NSNotFound;
+}
+
+- (BOOL)isShownAsBlock {
+    if (isBlock(self.name)) return ![self isDisplayedAs:@"inline|inline-[a-z]+|contents"];
+    return [self isDisplayedAs:@"block|flex|flow-root|grid|list-item|table"];
+}
+
+- (BOOL)isHidden {
+    if ([self isDisplayedAs:@"none"]) return YES;
+    if ([self.source rangeOfString:@"hidden" options:NSCaseInsensitiveSearch].location == NSNotFound) return NO;
+    NSString *withoutValues = [self.source stringByReplacingOccurrencesOfString:@"\"[^\"]*\"|'[^']*'"
+                                                                     withString:@""
+                                                                        options:NSRegularExpressionSearch
+                                                                          range:NSMakeRange(0, self.source.length)];
+    return [withoutValues rangeOfString:@"\\shidden[\\s=/>]" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].location != NSNotFound;
 }
 
 - (BOOL)isEditable {
@@ -185,6 +202,7 @@ typedef NS_ENUM(NSInteger, Reading) {
     NSUInteger _unitsStart;
     NSUInteger _lineBreaks;
     BOOL _lineHasContent;
+    NSUInteger _length;
     BOOL _rowHasCell;
     NSUInteger _piecesBeforeRow;
     NSUInteger _lineBreaksBeforeRow;
@@ -206,7 +224,7 @@ typedef NS_ENUM(NSInteger, Reading) {
 }
 
 - (BOOL)readAll {
-    while (_position < _html.length) {
+    while (_position < _html.length && (_length <= kMostCharacters || _reading == ReadingForPlainCopy)) {
         if (![self readNext]) return NO;
     }
     [self endText];
@@ -275,14 +293,16 @@ typedef NS_ENUM(NSInteger, Reading) {
         _lineHasContent = NO;
         return YES;
     }
+    if (tag.closes) {
+        [self leaveElement:tag.name];
+        if (_reading == ReadingForPlainCopy) [self separateCellsAt:tag];
+        return YES;
+    }
+    if (isNeverShown(tag.name)) return [self skipPast:[@"</" stringByAppendingString:tag.name]] && [self skipPast:@">"];
+    if (tag.isHidden) return isVoid(tag.name) || [self readToEndOf:tag];
     BOOL isShownAsBlock = tag.isShownAsBlock;
     if (isShownAsBlock) [self endBlock];
     if (_reading == ReadingForPlainCopy) [self separateCellsAt:tag];
-    if (isNeverShown(tag.name) && !tag.closes) return [self skipPast:[@"</" stringByAppendingString:tag.name]] && [self skipPast:@">"];
-    if (tag.closes) {
-        [self leaveElement:tag.name];
-        return YES;
-    }
     if (isVoid(tag.name) && !tag.emoji) {
         if ([tag.name isEqualToString:@"img"]) _lineHasContent = _followsImage = YES;
         return YES;
@@ -360,7 +380,7 @@ typedef NS_ENUM(NSInteger, Reading) {
 
     if (reader->_startsWithLineBreak) [self endBlock];
     if (text.length > 0) [self addPiece:lockedPiece(text, NSMakeRange(start, _position - start))];
-    _lineHasContent = YES;
+    _lineHasContent = _lineHasContent || text.length > 0 || reader->_lineHasContent || reader->_lineBreaks > 0;
     _followsImage = _followsImage || reader->_followsImage;
     if (reader->_lineBreaks > 0) [self endBlock];
     return YES;
@@ -502,6 +522,7 @@ typedef NS_ENUM(NSInteger, Reading) {
     _lineBreaks = 0;
     _followsImage = NO;
     [_pieces addObject:piece];
+    _length += piece.text.length;
 }
 
 @end

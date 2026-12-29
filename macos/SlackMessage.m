@@ -81,7 +81,7 @@ static void addToHiddenBlock(NSArray<NSDictionary *> *line, NSMutableArray<Piece
     NSMutableArray<NSDictionary *> *ops = [line mutableCopy];
     BOOL endsLineBefore = isPlainLineBreak([pieces.lastObject.origin firstObject]);
     while (isPlainLineBreak([pieces.lastObject.origin firstObject])) {
-        [ops insertObject:[pieces.lastObject.origin firstObject] atIndex:0];
+        [ops replaceObjectsInRange:NSMakeRange(0, 0) withObjectsFromArray:pieces.lastObject.origin];
         [pieces removeLastObject];
     }
     BOOL needsLineBreakBefore = endsLineBefore && ![pieces.lastObject.text hasSuffix:@"\n"];
@@ -103,13 +103,26 @@ static void lockLineBreakBefore(NSMutableArray<Piece *> *pieces) {
     if (last) pieces[pieces.count - 1] = [Piece locked:last.text origin:last.origin];
 }
 
+// Models shorten longer runs of blank lines.
+static void addToBlankLines(NSDictionary *lineBreak, NSMutableArray<Piece *> *pieces) {
+    NSArray<NSDictionary *> *ops = [pieces.lastObject.origin arrayByAddingObject:lineBreak];
+    [pieces removeLastObject];
+    [pieces addObject:[Piece locked:[pieces.lastObject.text hasSuffix:@"\n"] ? @"\n" : @"\n\n" origin:ops]];
+}
+
 static void addLine(NSArray<NSDictionary *> *line, NSMutableArray<Piece *> *pieces) {
     NSDictionary *style = isLineBreak(line.lastObject) ? line.lastObject[@"attributes"] : nil;
-    BOOL isBlankAfterHiddenBlock = line.count == 1 && isPlainLineBreak(line.lastObject) && holdsCodeOrQuote(pieces.lastObject);
-    if (endsCodeOrQuoteLine(line.lastObject) || isBlankAfterHiddenBlock) {
+    BOOL isBlank = line.count == 1 && isPlainLineBreak(line.lastObject);
+    if (endsCodeOrQuoteLine(line.lastObject) || (isBlank && holdsCodeOrQuote(pieces.lastObject))) {
         addToHiddenBlock(line, pieces);
-    } else if (isEditableStyle(style) || isEditableLineStyle(style)) {
-        if (style.count > 0) lockLineBreakBefore(pieces);
+        return;
+    }
+    if (isBlank && isPlainLineBreak([pieces.lastObject.origin firstObject])) {
+        addToBlankLines(line.lastObject, pieces);
+        return;
+    }
+    if (style.count > 0) lockLineBreakBefore(pieces);
+    if (isEditableStyle(style) || isEditableLineStyle(style)) {
         for (NSDictionary *op in line) [pieces addObject:pieceOfOp(op)];
     } else {
         [pieces addObject:[Piece locked:textOfOps(line) origin:line]];

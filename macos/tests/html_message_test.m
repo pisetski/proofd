@@ -157,6 +157,7 @@ static void expectThePlainCopyOfATableToKeepItsColumns(void) {
     expectPlainCopy(@"<table><tr><th>helo</th><th></th></tr><tr><td>&nbsp;</td><td>b</td><td><br></td><td>c</td></tr></table>",
                     @"hello\n\nb\n\nc", @"hello\t\n\tb\t\tc");
     expectPlainCopy(@"<table><tr><td>helo</td><td></td></tr></table><table><tr><td>b</td></tr></table>", @"hello\nb", @"hello\t\nb");
+    expectPlainCopy(@"<table><tr><td>helo</td><td></td></tr></table>b", @"hello\nb", @"hello\t\nb");
 }
 
 static void expectAMarkThatStartsATextToStayWithIt(void) {
@@ -211,6 +212,19 @@ static void expectElementsShownAsBlocksToStartALine(void) {
     expectRead(@"a<b style=\"display: inline-block\">b</b>c", @"abc");
     expectRead(@"a<b style=\"display: block ruby\">b</b><b style=\"display:table-cell\">c</b>", @"a\nb\nc");
     expectRead(@"a<b style=\"display:table-cell\">c</b>", @"ac");
+    expectRead(@"ask <div style=\"display: inline-flex\"><b>Ann</b></div> now <p style=\"display:contents\">ok</p>", @"ask Ann now ok");
+}
+
+static void expectHiddenPartsToStayHidden(void) {
+    NSString *html = @"<p>helo <span style=\"display: none\">a <span>b</span> c</span>d</p>";
+    expectRevised(html, @"helo d", @"hello d", [html stringByReplacingOccurrencesOfString:@"helo" withString:@"hello"]);
+    expectPlainCopy(html, @"hello d", @"hello d");
+    expectRead(@"a<div hidden>b</div>c<b title=\"not hidden \">d</b><img hidden>e", @"acde");
+    expectRead(@"<p>a</p><a name=x></a><table><colgroup><col></colgroup><tr><td>b</td></tr></table>", @"a\nb");
+    expectRead(@"a<o:p><br></o:p>b", @"a\nb");
+    expectRead(@"<p>a</p><o:p><br></o:p><p>b</p>", @"a\n\nb");
+    expectRead(@"<p>a <a id=x></a></p><p>b</p>", @"a\nb");
+    expectRead(@"<p><img alt=\"😀\"></p><p>b</p>", @"😀\nb");
 }
 
 static void expectBlankLinesToReadAsOne(void) {
@@ -246,6 +260,16 @@ static void expectAnotherAppsPrivateFormatToBeRefused(void) {
     [pasteboard releaseGlobally];
 }
 
+static void expectReadingToStopWhenTheTextIsTooLong(void) {
+    NSMutableString *html = [NSMutableString string];
+    while (html.length < 3 * kMostCharacters) [html appendString:@"<p>some text</p>"];
+    NSUInteger length = messageIn(html).text.length;
+    expect(length > kMostCharacters && length < 1.2 * kMostCharacters, [NSString stringWithFormat:@"read %lu characters", (unsigned long)length]);
+    NSString *code = [@"" stringByPaddingToLength:kMostCharacters + 10 withString:@"x" startingAtIndex:0];
+    NSString *plain = plainCopyAfter([NSString stringWithFormat:@"helo<pre>%@</pre>b", code], @"hello\n\nb");
+    expect([plain hasSuffix:@"x\nb"], @"a long code block stays whole");
+}
+
 static void expectALargeCopyToBeReadQuickly(void) {
     NSString *image = [@"" stringByPaddingToLength:3000000 withString:@"iVBORw0KGgo" startingAtIndex:0];
     NSMutableString *html = [NSMutableString stringWithFormat:@"<p>helo <img src=\"data:image/png;base64,%@\"></p>", image];
@@ -274,10 +298,12 @@ int main(void) {
         expectWordsAndLinesNotToRunTogether();
         expectTheSpaceBesideAnImageToStay();
         expectElementsShownAsBlocksToStartALine();
+        expectHiddenPartsToStayHidden();
         expectBlankLinesToReadAsOne();
         expectCaptionsToBeFixed();
         expectSeveralCopiedItemsToBeRefused();
         expectAnotherAppsPrivateFormatToBeRefused();
+        expectReadingToStopWhenTheTextIsTooLong();
         expectALargeCopyToBeReadQuickly();
         return failures == 0 ? 0 : 1;
     }

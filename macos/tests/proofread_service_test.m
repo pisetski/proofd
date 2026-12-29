@@ -1,5 +1,6 @@
 #import "../BusyIndicator.h"
 #import "../ChromiumCustomData.h"
+#import "../CopiedMessage.h"
 #import "../ProofreadService.h"
 #import "../ServiceLog.h"
 #import "Expect.h"
@@ -278,6 +279,8 @@ static void expectUnsuitableCopiesToStayOnTheMac(void) {
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", NSPasteboardTypeHTML: @"helo", @"org.w3.web-custom-format.map": @"{}"}, @"Unsupported format");
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", @"com.trolltech.anymime.application--x-td-field-tags": @"x"}, @"Unsupported format");
     expectClipboardKept(@{@"com.example.drawing": @"x"}, @"No text copied");
+    NSString *longText = [@"" stringByPaddingToLength:kMostCharacters + 1 withString:@"helo " startingAtIndex:0];
+    expectClipboardKept(@{NSPasteboardTypeString: longText}, @"Selection too long");
     NSData *privateFormat = encodedChromiumCustomData(@{@"other/app": @"helo"});
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", kChromiumCustomDataType: privateFormat}, @"Unsupported format");
     expectClipboardKept(@{NSPasteboardTypeString: [NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter]},
