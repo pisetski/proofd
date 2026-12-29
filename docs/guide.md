@@ -153,6 +153,9 @@ If the badge says anything else, the clipboard still has your message, so
 has a link, Teams can stretch the link over the text before it. That happens without
 proofd as well.
 
+When you paste, Teams also drops mentions of people who aren't in the chat, with or without
+proofd. Add those again after you paste.
+
 Slack works in its app and in browsers based on Chromium, not in Safari or Firefox.
 
 proofd corrects the text and leaves links, mentions, emoji, images, code, and quoted
