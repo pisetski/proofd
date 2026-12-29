@@ -137,9 +137,9 @@ rewriter: [the reply check](#how-it-checks-a-reply) still applies.
 
 ## Proofread the clipboard
 
-Slack, Teams, and browsers like Chrome give the Services menu only plain text, so
-**Proofread Selection** loses links, mentions, and emoji there. **Proofread Clipboard**
-keeps them:
+**Proofread Clipboard** shows the changes before you paste. In Slack, Teams, and browsers
+like Chrome, it also keeps links, mentions, and emoji. **Proofread Selection** loses them
+there, because those apps give the Services menu only plain text.
 
 1. Select the message, hold <kbd>Command</kbd>, and press <kbd>C</kbd> twice.
 2. A card shows what changed: the old words crossed out, the new ones in green.
