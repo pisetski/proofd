@@ -203,11 +203,20 @@ static void expectTheSpaceBesideAnImageToStay(void) {
     expectRevised(@"chek <img src=x>, thx", @"chek, thx", @"check, thx", @"check <img src=x>, thx");
     expectRevised(@"loook <img src=x> <img src=y> (ok)", @"loook (ok)", @"look (ok)", @"look <img src=x> <img src=y> (ok)");
     expectRead(@"look <img src=x>ok", @"look ok");
+    expectRevised(@"<p>helo <img src=y> , wrld</p>", @"helo , wrld", @"hello, world", @"<p>hello <img src=y>, world</p>");
+    expectRevised(@"ask <a href=x>docs </a><img src=y> ok", @"ask docs ok", @"Ask docs ok", @"Ask <a href=x>docs </a><img src=y> ok");
     expectRead(@"look <img src=x> :)", @"look :)");
     expectRead(@"<b>look</b> <img src=x>, ok", @"look, ok");
     expectRead(@"<a href=y>docs</a> <img src=x>, ok", @"docs, ok");
     expectRead(@"<p>look <img src=x></p><p>ok</p>", @"look\nok");
     expectRead(@"<div style=\"white-space: pre\"><img src=x> a\n  b</div>", @"a\n  b");
+}
+
+static void expectARemovedSpaceNotToComeBack(void) {
+    expectRevised(@"<p>teh <b title=\"a > b\">plan </b> <!-- c d --> <i> </i>, ok</p>", @"teh plan , ok", @"the plan, ok",
+                  @"<p>the <b title=\"a > b\">plan</b><!-- c d --><i></i>, ok</p>");
+    expectRevised(@"<p>hi <img alt=\"🙂\">&nbsp; <b> wrld</b></p>", @"hi 🙂  wrld", @"hi 🙂 world", @"<p>hi <img alt=\"🙂\">&nbsp;<b>world</b></p>");
+    expectRevised(@"<p>teh <b>plan </b> <i>ok</i></p>", @"teh plan ok", @"the plan ok", @"<p>the <b>plan </b> <i>ok</i></p>");
 }
 
 static void expectElementsShownAsBlocksToStartALine(void) {
@@ -302,6 +311,7 @@ int main(void) {
         expectLineBreaksToFollowTheStyleOfTheirElement();
         expectWordsAndLinesNotToRunTogether();
         expectTheSpaceBesideAnImageToStay();
+        expectARemovedSpaceNotToComeBack();
         expectElementsShownAsBlocksToStartALine();
         expectHiddenPartsToStayHidden();
         expectBlankLinesToReadAsOne();

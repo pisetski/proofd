@@ -43,6 +43,38 @@ NSArray<Piece *> *withEditablePiecesAroundLockedOnes(NSArray<Piece *> *pieces) {
     return surrounded;
 }
 
+static NSUInteger lengthOfMatch(NSString *pattern, NSString *text) {
+    return [text rangeOfString:pattern options:NSRegularExpressionSearch].length;
+}
+
+static BOOL shareAWord(Piece *piece, Piece *next, NSUInteger wordLength) {
+    NSUInteger ending = lengthOfMatch(@"[\\p{L}\\p{M}\\p{N}]+$", piece.text), starting = lengthOfMatch(@"^[\\p{L}\\p{M}\\p{N}]+", next.text);
+    return ending > 0 && starting > 0 && wordLength > MAX(ending, starting);
+}
+
+// The alignment spreads a corrected word evenly over what it replaces, which can be the end of one piece and the start of the next.
+static NSAttributedString *withWholeWords(NSAttributedString *aligned, NSArray<Piece *> *pieces) {
+    NSMutableAttributedString *whole = [aligned mutableCopy];
+    [aligned.string enumerateSubstringsInRange:NSMakeRange(0, aligned.length)
+                                       options:NSStringEnumerationByWords
+                                    usingBlock:^(NSString *text, NSRange word, NSRange enclosing, BOOL *stopWords) {
+        __block NSNumber *longest = nil, *previous = nil;
+        __block NSUInteger longestLength = 0;
+        __block BOOL staysSplit = NO;
+        [aligned enumerateAttribute:kPieceIndex inRange:word options:0 usingBlock:^(NSNumber *index, NSRange part, BOOL *stop) {
+            Piece *before = previous ? pieces[previous.unsignedIntegerValue] : nil;
+            staysSplit = staysSplit || (before && shareAWord(before, pieces[index.unsignedIntegerValue], word.length));
+            if (part.length > longestLength) {
+                longest = index;
+                longestLength = part.length;
+            }
+            previous = index;
+        }];
+        if (!staysSplit && longest) [whole addAttribute:kPieceIndex value:longest range:word];
+    }];
+    return whole;
+}
+
 static NSArray<NSMutableString *> *splitByAlignment(NSArray<Piece *> *pieces, NSString *revised) {
     NSMutableAttributedString *original = [[NSMutableAttributedString alloc] init];
     NSMutableArray<NSMutableString *> *texts = [NSMutableArray array];
@@ -50,7 +82,7 @@ static NSArray<NSMutableString *> *splitByAlignment(NSArray<Piece *> *pieces, NS
         [original appendAttributedString:[[NSAttributedString alloc] initWithString:piece.text attributes:@{kPieceIndex: @(index)}]];
         [texts addObject:[NSMutableString string]];
     }];
-    NSAttributedString *aligned = revisedTextStyledLike(original, revised);
+    NSAttributedString *aligned = withWholeWords(revisedTextStyledLike(original, revised), pieces);
     [aligned enumerateAttribute:kPieceIndex
                         inRange:NSMakeRange(0, aligned.length)
                         options:0

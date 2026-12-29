@@ -499,7 +499,9 @@ typedef NS_ENUM(NSInteger, Reading) {
 
 - (void)endText {
     BOOL startsLine = _lineBreaks > 0 || (_pieces.count == 0 && !_continuesLine);
-    if (startsLine && _reading == ReadingForModel && (_followsImage || !_keepsLineBreaks)) [self hideLeadingPadding];
+    BOOL repeatsLockedSpace = _pieces.lastObject.locked && [self endsWithSpace];
+    BOOL startsWithHiddenSpace = startsLine && _reading == ReadingForModel && (_followsImage || !_keepsLineBreaks);
+    if (repeatsLockedSpace || startsWithHiddenSpace) [self hideLeadingPadding];
     if (_units.count == 0) return;
     Piece *piece = editablePiece(_unitsStart, _units);
     [_units removeAllObjects];
@@ -583,9 +585,19 @@ static NSString *htmlOfUnitsRevisedTo(NSArray<HtmlUnit *> *units, NSString *revi
     return html;
 }
 
+static NSString *withoutSpacesBetweenTags(NSString *html) {
+    NSString *pattern = @"(<!--[\\s\\S]*?-->|</?[A-Za-z](?:[^>\"']|\"[^\"]*\"|'[^']*')*+>)|\\s+";
+    return [html stringByReplacingOccurrencesOfString:pattern withString:@"$1" options:NSRegularExpressionSearch range:NSMakeRange(0, html.length)];
+}
+
+static NSUInteger spacesAtTheEndOf(NSString *text) {
+    return [text rangeOfString:@" *$" options:NSRegularExpressionSearch].length;
+}
+
 - (NSString *)htmlWithTexts:(NSArray<NSString *> *)texts {
     NSMutableString *html = [NSMutableString string];
     __block NSUInteger copied = 0;
+    __block BOOL lostASpace = NO;
     void (^copyUpTo)(NSUInteger) = ^(NSUInteger end) {
         [html appendString:[self->_html substringWithRange:NSMakeRange(copied, end - copied)]];
         copied = end;
@@ -598,7 +610,11 @@ static NSString *htmlOfUnitsRevisedTo(NSArray<HtmlUnit *> *units, NSString *revi
             [html appendString:escaped(texts[i])];
             return;
         }
+        NSUInteger gapStart = html.length;
         copyUpTo(span.range.location);
+        // A browser hides these spaces only while there is one before them.
+        if (lostASpace) [html setString:[[html substringToIndex:gapStart] stringByAppendingString:withoutSpacesBetweenTags([html substringFromIndex:gapStart])]];
+        lostASpace = spacesAtTheEndOf(texts[i]) < spacesAtTheEndOf(piece.text);
         if (piece.locked) {
             copyUpTo(NSMaxRange(span.range));
         } else {

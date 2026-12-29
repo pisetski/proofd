@@ -27,6 +27,14 @@ static void expectFixesToLandInTheirOwnPiece(void) {
     expectRevision(@[editable(@"so so "), editable(@"good")], @"so good", @"so |good");
 }
 
+static void expectACorrectedWordToStayInOnePiece(void) {
+    expectRevision(@[editable(@"helo"), editable(@" , wrld")], @"hello, world", @"hello|, world");
+    expectRevision(@[editable(@"so  "), editable(@" wrld")], @"so world", @"so |world");
+    expectRevision(@[editable(@"Note"), editable(@"teh text")], @"Note: the text", @"Note|: the text");
+    expectRevision(@[editable(@"H"), editable(@"elo you")], @"Hello you", @"He|llo you");
+    expectRevision(@[editable(@"fan"), editable(@"tas"), editable(@"tik")], @"fantastic", @"fan|tas|tic");
+}
+
 static void expectTextAddedBesideALockedPieceToStayOutOfIt(void) {
     expectRevision(@[locked(@"@Pavel"), editable(@" whats up")], @"@Pavel, what's up", @"|@Pavel|, what's up");
     expectRevision(@[editable(@"thanks "), locked(@"@Pavel")], @"thanks @Pavel.", @"thanks |@Pavel|.");
@@ -79,6 +87,7 @@ static void expectARevisionThatChangesALockedPieceToBeRefused(void) {
 int main(void) {
     @autoreleasepool {
         expectFixesToLandInTheirOwnPiece();
+        expectACorrectedWordToStayInOnePiece();
         expectTextAddedBesideALockedPieceToStayOutOfIt();
         expectSpacesAtTheEdgeOfALockedPieceToBeOptional();
         expectAMissingSpaceBesideALockedPieceToBeFixed();
