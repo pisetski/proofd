@@ -64,6 +64,16 @@ static NSAttributedString *pastedIntoATextView(NSDictionary<NSPasteboardType, NS
     return [view.textStorage copy];
 }
 
+// Since macOS 26, reading a list leaves its markers out of the text.
+static NSString *asRead(NSString *listItems) {
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.textLists = @[[[NSTextList alloc] initWithMarkerFormat:NSTextListMarkerDisc options:0]];
+    NSAttributedString *item = [[NSAttributedString alloc] initWithString:@"\t•\titem" attributes:@{NSParagraphStyleAttributeName: paragraph}];
+    BOOL leavesMarkersOut = [[[NSAttributedString alloc] initWithRTF:rtfOfCopy(item) documentAttributes:nil].string isEqualToString:@"item"];
+    if (!leavesMarkersOut) return listItems;
+    return [listItems stringByReplacingOccurrencesOfString:@"(?m)^\t[^\t\n]+\t" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, listItems.length)];
+}
+
 static NSString *visible(NSString *text) {
     return [[text ?: @"(nothing)" stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"] stringByReplacingOccurrencesOfString:@"\t" withString:@"\\t"];
 }
@@ -165,11 +175,11 @@ static void expectAListToKeepItsMarkers(void) {
     NSString *text = @"\t•\thelo one\n\t•\t\n\t•\ttwo";
     RichMessage *message = copied(text, list(text, @"helo", NSTextListMarkerDisc, 1));
     expectText(message.text, @"helo one\n\ntwo", @"the model gets no bullets, because it breaks them");
-    expectText(message.originalText, text, @"the card shows the bullets");
-    NSAttributedString *left = expectPasted(message, @"hello one\n\ntwo", @"\t•\thello one\n\t•\t\n\t•\ttwo", @"a list");
+    expectText(message.originalText, asRead(text), @"the card shows the bullets");
+    NSAttributedString *left = expectPasted(message, @"hello one\n\ntwo", asRead(@"\t•\thello one\n\t•\t\n\t•\ttwo"), @"a list");
     expectText(boldOf(left), @"hello", @"only the word is bold, not its bullet");
 
-    expectPlain(message, @"helo one\nnew\ntwo", @"\t•\thelo one\n\t•\tnew\n\t•\ttwo", @"text in an empty item");
+    expect([message textRevisedTo:@"helo one\nnew\ntwo"] == nil, @"text added to an empty item is refused");
 
     NSString *bare = @"\t1\thelo\n\t2\ttwo";
     message = copied(@"1 helo\n2 two", list(bare, nil, @"{decimal}", 1));
@@ -177,10 +187,10 @@ static void expectAListToKeepItsMarkers(void) {
     expectPlain(message, @"hello\ntwo", @"1 hello\n2 two", @"numbers without a dot");
 
     NSString *numbered = @"\t3.\tthre\n\t4.\tfour";
-    expectPasted(copied(numbered, list(numbered, @"four", @"{decimal}.", 3)), @"three\nfour", @"\t3.\tthree\n\t4.\tfour", @"a list that starts at 3");
+    expectPasted(copied(numbered, list(numbered, @"four", @"{decimal}.", 3)), @"three\nfour", asRead(@"\t3.\tthree\n\t4.\tfour"), @"a list that starts at 3");
 
     NSString *wholeLines = @"\t•\thelo one\n\t•\ttwo\n";
-    expectPasted(copied(wholeLines, list(wholeLines, nil, NSTextListMarkerDisc, 1)), @"hello one\ntwo\n", @"\t•\thello one\n\t•\ttwo\n", @"whole list items");
+    expectPasted(copied(wholeLines, list(wholeLines, nil, NSTextListMarkerDisc, 1)), @"hello one\ntwo\n", asRead(@"\t•\thello one\n\t•\ttwo\n"), @"whole list items");
 
     NSString *columns = @"helo\t-\tthere";
     expectText(copied(columns, styled(columns, @"helo")).text, columns, @"a dash between tabs is text");
@@ -188,7 +198,7 @@ static void expectAListToKeepItsMarkers(void) {
     expectText(copied(indented, styled(indented, @"helo")).text, indented, @"tabs outside a list are text");
 
     message = copied(@"helo one\ntwo", list(@"\t•\thelo one\n\t•\ttwo", nil, NSTextListMarkerDisc, 1));
-    left = expectPasted(message, @"hello one\ntwo", @"\t•\thello one\n\t•\ttwo", @"a list in one style, as Mail copies it");
+    left = expectPasted(message, @"hello one\ntwo", asRead(@"\t•\thello one\n\t•\ttwo"), @"a list in one style, as Mail copies it");
     expect([[left attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:nil] textLists].count == 1, @"it is still a list");
     expect([message textRevisedTo:@"hello one two"] == nil && [message pasteboardDataRevisedTo:@"hello one two"] == nil, @"joined list items are refused");
 }
@@ -217,48 +227,48 @@ static NSTextList *listAt(NSAttributedString *rich, NSString *text) {
 static void expectNotesListsToKeepOneMarkerEach(void) {
     RichMessage *message = copied(@"* helo one\n* two\n* three", listOfNotes(@[@"\t•\thelo one", @"\t•\ttwo", @"three"], NSTextListMarkerDisc, @"\t•\t\t•\t"));
     expectText(message.text, @"helo one\ntwo\nthree", @"Notes' bullets stay out of the text");
-    expectText(message.originalText, @"\t•\thelo one\n\t•\ttwo\n\t•\tthree", @"the card shows one bullet each");
-    NSAttributedString *left = expectPasted(message, @"hello one\ntwo\nthe three", @"\t•\thello one\n\t•\ttwo\n\t•\tthe three", @"a list of Notes");
+    expectText(message.originalText, asRead(@"\t•\thelo one\n\t•\ttwo\n\t•\tthree"), @"the card shows one bullet each");
+    NSAttributedString *left = expectPasted(message, @"hello one\ntwo\nthe three", asRead(@"\t•\thello one\n\t•\ttwo\n\t•\tthe three"), @"a list of Notes");
     expect(listItemsIn(left) == 3, @"every line of Notes' list is a list item");
     expectPlain(message, @"hello one\ntwo\nthe three", @"* hello one\n* two\n* the three", @"a list of Notes");
 
     message = copied(@"1. helo\n2. two", listOfNotes(@[@"\t1.\thelo", @"two"], @"{decimal}.", @"\t•\t\t2.\t"));
-    left = expectPasted(message, @"hello\ntwo", @"\t1.\thello\n\t2.\ttwo", @"a numbered list of Notes");
+    left = expectPasted(message, @"hello\ntwo", asRead(@"\t1.\thello\n\t2.\ttwo"), @"a numbered list of Notes");
     expect(listItemsIn(left) == 2, @"every line of Notes' numbered list is a list item");
     expect(listAt(left, @"hello") == listAt(left, @"two"), @"the last item is in the same list");
 
     NSMutableAttributedString *twoLists = list(@"\t1.\tfirst\n", nil, @"{decimal}.", 1);
     [twoLists appendAttributedString:listOfNotes(@[@"\t1.\thelo", @"two"], @"{decimal}.", @"\t•\t\t2.\t")];
-    left = expectPasted(copied(@"1. first\n1. helo\n2. two", twoLists), @"first\nhello\ntwo", @"\t1.\tfirst\n\t1.\thello\n\t2.\ttwo", @"two lists of Notes");
+    left = expectPasted(copied(@"1. first\n1. helo\n2. two", twoLists), @"first\nhello\ntwo", asRead(@"\t1.\tfirst\n\t1.\thello\n\t2.\ttwo"), @"two lists of Notes");
     expect(listAt(left, @"two") == listAt(left, @"hello") && listAt(left, @"two") != listAt(left, @"first"), @"the last item is in the list right before it");
 
     message = copied(@"* helo\n* two", listOfNotes(@[@"\t•\thelo", @"two"], NSTextListMarkerDisc, @"\t•\t\t◦\t"));
-    left = expectPasted(message, @"hello\ntwo", @"\t•\thello\n\t◦\ttwo", @"a last item with its own bullet");
+    left = expectPasted(message, @"hello\ntwo", asRead(@"\t•\thello\n\t◦\ttwo"), @"a last item with its own bullet");
     expectText(listAt(left, @"two").markerFormat, NSTextListMarkerCircle, @"a last item with its own bullet is in its own list");
 
     NSMutableAttributedString *nested = list(@"\t◦\t\t◦\thelo\n", nil, NSTextListMarkerCircle, 1);
     NSMutableParagraphStyle *deep = [[NSMutableParagraphStyle alloc] init];
     deep.textLists = @[[[NSTextList alloc] initWithMarkerFormat:NSTextListMarkerDisc options:0], [[NSTextList alloc] initWithMarkerFormat:NSTextListMarkerCircle options:0]];
     [nested addAttribute:NSParagraphStyleAttributeName value:deep range:NSMakeRange(0, nested.length)];
-    left = expectPasted(copied(@"* helo", nested), @"hello", @"\t◦\thello", @"a nested item with two bullets");
+    left = expectPasted(copied(@"* helo", nested), @"hello", asRead(@"\t◦\thello"), @"a nested item with two bullets");
     expect([[left attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:nil] textLists].count == 2, @"a nested item stays nested");
 
     left = expectPasted(copied(@"▪ helo", styled(@"\t•\t\t▪\thelo", @"helo")), @"hello", @"\t▪\thello", @"an unknown bullet");
     expect(listItemsIn(left) == 0, @"an unknown bullet stays text");
-    left = expectPasted(copied(@"4. helo", styled(@"\t•\t\t4.\thelo", nil)), @"hello", @"\t4.\thello", @"an item without a line end");
+    left = expectPasted(copied(@"4. helo", styled(@"\t•\t\t4.\thelo", nil)), @"hello", asRead(@"\t4.\thello"), @"an item without a line end");
     expect(listAt(left, @"hello").startingItemNumber == 4, @"a list that starts at 4 still does");
 
     NSDictionary *singles = @{@"✓": @"- [x]", @"•": @"*", @"◦": @"*", @"⁃": @"-", @"3.": @"3."};
     for (NSString *marker in singles) {
         message = copied([singles[marker] stringByAppendingString:@" helo"], listOfNotes(@[@"helo"], NSTextListMarkerDisc, [NSString stringWithFormat:@"\t•\t\t%@\t", marker]));
-        left = expectPasted(message, @"hello", [NSString stringWithFormat:@"\t%@\thello", marker], @"one item of Notes");
+        left = expectPasted(message, @"hello", asRead([NSString stringWithFormat:@"\t%@\thello", marker]), @"one item of Notes");
         expect(listItemsIn(left) == 1, [NSString stringWithFormat:@"one item with %@ is a list item", marker]);
     }
 
     NSMutableAttributedString *checklist = list(@"\t✓\thelo\n", nil, @"{check}", 1);
     [checklist appendAttributedString:list(@"\t◦\ttwo\n", nil, NSTextListMarkerCircle, 1)];
     message = copied(@"- [x] helo\n- [ ] two", checklist);
-    expectPasted(message, @"hello\ntwo", @"\t✓\thello\n\t◦\ttwo", @"a checklist of Notes");
+    expectPasted(message, @"hello\ntwo", asRead(@"\t✓\thello\n\t◦\ttwo"), @"a checklist of Notes");
     expectPlain(message, @"hello\ntwo", @"- [x] hello\n- [ ] two", @"a checklist of Notes");
 
     message = copied(@"* helo one\n* two", styled(@"\t•\thelo one\n\t•\ttwo\n", @"helo"));
@@ -314,7 +324,8 @@ static void expectNotesToGetItsOwnFormatBack(void) {
         expect(fixed[NSPasteboardTypeRTF] != nil, [NSString stringWithFormat:@"%@: other apps get RTF", name]);
     }
     RichMessage *styles = messageOf(copyOfNotes(@"styles"));
-    expect([styles pasteboardDataRevisedTo:[styles.text stringByReplacingOccurrencesOfString:@"line\n\n" withString:@"line\nnew\n"]] == nil, @"text in an empty line, which has no style to take, is refused");
+    NSString *filled = [styles.text stringByReplacingOccurrencesOfString:@"line\n\n" withString:@"line\nnew\n"];
+    expectText(messageOf([styles pasteboardDataRevisedTo:filled]).text, filled, @"text added to an empty line");
     NSString *longText = [styles.text stringByReplacingOccurrencesOfString:@"heading" withString:[@"" stringByPaddingToLength:300 withString:@"long " startingAtIndex:0]];
     RichMessage *again = messageOf([styles pasteboardDataRevisedTo:longText]);
     expect([again.text isEqualToString:longText] && [again pasteboardDataRevisedTo:longText][kNotes], @"long text can be read again");
@@ -325,7 +336,7 @@ static void expectNotesToGetItsOwnFormatBack(void) {
     expect([textInNotesFormat([message pasteboardDataRevisedTo:@"hello"][kNotes]) isEqual:hello], @"Notes gets text in one style in its own format too");
 
     RichMessage *nested = messageOf(copyOfNotes(@"nested"));
-    NSAttributedString *left = expectPasted(nested, corrected(nested.text), @"\t1.\tOpen the settings page\n\t1.\tChoose a model\n\t2.\tRestart the app", @"a nested list of Notes");
+    NSAttributedString *left = expectPasted(nested, corrected(nested.text), asRead(@"\t1.\tOpen the settings page\n\t1.\tChoose a model\n\t2.\tRestart the app"), @"a nested list of Notes");
     NSParagraphStyle *last = [left attribute:NSParagraphStyleAttributeName atIndex:left.length - 1 effectiveRange:nil];
     expect(last.textLists.count == 1, @"the last item isn't nested like the one before it");
 }
@@ -369,7 +380,7 @@ static void expectSelectedCellsToGoBackAsATable(void) {
 static void expectTextToStayInItsItemOrCell(void) {
     RichMessage *message = copied(@"• helo\nlast\n• next", list(@"\t•\thelo\u2028last\n\t•\tnext", nil, NSTextListMarkerDisc, 1));
     expectText(message.text, @"helo\nlast\nnext", @"the model sees a line break inside an item");
-    expectPasted(message, @"hello\nlast\nnext", @"\t•\thello\u2028last\n\t•\tnext", @"a line break inside an item");
+    expectPasted(message, @"hello\nlast\nnext", asRead(@"\t•\thello\u2028last\n\t•\tnext"), @"a line break inside an item");
     expect([message textRevisedTo:@"helo\nlast next"] == nil, @"an item joined with the next is refused");
     expect([message textRevisedTo:@"helo last\nnext"] == nil, @"lines joined inside an item are refused");
     expect([message textRevisedTo:@"helo last\nnext\nmore"] == nil, @"lines that moved are refused though their number is the same");

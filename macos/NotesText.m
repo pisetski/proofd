@@ -91,15 +91,12 @@ NSAttributedString *textOfNotesCopy(NSData *copy) {
 NSData *notesCopyWithText(NSData *copy, NSAttributedString *text) {
     NSMutableData *message = [NSMutableData data];
     appendBytes(message, kStringTag, [text.string dataUsingEncoding:NSUTF8StringEncoding]);
-    __block BOOL everyRunHasAStyle = YES;
     [text enumerateAttribute:kRunStyle inRange:NSMakeRange(0, text.length) options:0 usingBlock:^(NSData *style, NSRange range, BOOL *stop) {
-        if (!style) everyRunHasAStyle = NO;
         NSMutableData *run = [NSMutableData dataWithBytes:&kRunLengthTag length:1];
         appendNumber(run, range.length);
-        [run appendData:style ?: [NSData data]];
+        [run appendData:style];
         appendBytes(message, kRunTag, run);
     }];
-    if (!everyRunHasAStyle) return nil;
     NSDictionary *archive = archiveOf(copy);
     onlyDataIn(archive)[@"NS.data"] = message;
     return [NSPropertyListSerialization dataWithPropertyList:archive format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];

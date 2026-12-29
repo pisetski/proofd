@@ -350,7 +350,7 @@ static void expectTextAboutPicturesToBeFixed(void) {
     [clipboard releaseGlobally];
 }
 
-static void expectTheCardToShowTheBulletsThatArePasted(void) {
+static void expectTheCardToShowTheListAsPasted(void) {
     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
     paragraph.textLists = @[[[NSTextList alloc] initWithMarkerFormat:NSTextListMarkerDisc options:0]];
     NSAttributedString *list = [[NSAttributedString alloc] initWithString:@"\t•\thelo\n\t•\ttwo" attributes:@{NSParagraphStyleAttributeName: paragraph}];
@@ -358,7 +358,10 @@ static void expectTheCardToShowTheBulletsThatArePasted(void) {
     installProofdRunning(@"sed 's/•/BROKEN/; s/helo/hello/'");
     NSPasteboard *clipboard = clipboardWith(copy);
     proofreadClipboard(clipboard);
-    expect([shownOutcome isEqualToString:@"\t•\t[-helo-]{+hello+}\n\t•\ttwo"], [NSString stringWithFormat:@"shows the bullets, showed %@", shownOutcome]);
+    NSData *rtf = [clipboard dataForType:NSPasteboardTypeRTF] ?: [NSData data];
+    NSString *pasted = [[NSAttributedString alloc] initWithRTF:rtf documentAttributes:nil].string;
+    NSString *wanted = [pasted stringByReplacingOccurrencesOfString:@"hello" withString:@"[-helo-]{+hello+}"];
+    expect([pasted hasSuffix:@"two"] && [shownOutcome isEqualToString:wanted], [NSString stringWithFormat:@"shows what is pasted, showed %@", shownOutcome]);
     [clipboard releaseGlobally];
 
     installProofdRunning(@"cat");
@@ -557,7 +560,7 @@ int main(int argc, const char *argv[]) {
         expectCopiedRichTextToKeepOnlyWhatWasFixed();
         expectAnEmojiInHtmlToBeKept();
         expectTextAboutPicturesToBeFixed();
-        expectTheCardToShowTheBulletsThatArePasted();
+        expectTheCardToShowTheListAsPasted();
         expectTheClipboardToBeKeptWithoutAFix();
         expectUnsuitableCopiesToStayOnTheMac();
         expectTheCardToShowOnlyWhatIsPasted();

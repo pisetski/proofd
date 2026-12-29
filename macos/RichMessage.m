@@ -9,7 +9,7 @@ static NSString *const kMarker = @"(?:[^\\s\\p{L}\\p{N}]|[\\p{L}\\p{N}]{1,5}[.)]
 @interface RichLine : NSObject
 @property (nonatomic) NSRange range;
 @property (nonatomic) NSRange plainRange;
-@property (nonatomic) NSString *marker;
+@property (nonatomic) BOOL startsItem;
 @end
 @implementation RichLine
 @end
@@ -118,10 +118,12 @@ static NSArray<RichLine *> *linesOf(NSAttributedString *rich) {
         BOOL isListItem = paragraphAt(start, rich).textLists.count > 0;
         NSString *markers = [paragraph substringToIndex:lengthOfMarkers(paragraph, isListItem)];
         start += markers.length;
+        // Since macOS 26, the marker of an item is only in its style.
+        BOOL startsItem = isListItem || markers.length > 0;
         for (NSString *text in [[paragraph substringFromIndex:markers.length] componentsSeparatedByString:@"\u2028"]) {
             RichLine *line = [[RichLine alloc] init];
             line.range = NSMakeRange(start, text.length);
-            line.marker = markers.length > 0 ? lastMarkerIn(markers) : nil;
+            line.startsItem = startsItem;
             [lines addObject:line];
             start += text.length + 1;
         }
@@ -151,8 +153,8 @@ static BOOL findLinesInPlainCopy(NSArray<RichLine *> *lines, NSString *text, NSS
     for (RichLine *line in lines) {
         NSString *content = [text substringWithRange:line.range];
         NSRange found = NSMakeRange(NSNotFound, 0);
-        if (line.marker) {
-            NSString *pattern = [NSString stringWithFormat:@"(?:- \\[[ xX]\\]|%@|%@)", [NSRegularExpression escapedPatternForString:line.marker], kMarker];
+        if (line.startsItem) {
+            NSString *pattern = [NSString stringWithFormat:@"(?:- \\[[ xX]\\]|%@|\\d+)", kMarker];
             NSRange marker = matchAtStart(pattern, plain, skipSpaces(plain, end));
             if (marker.location != NSNotFound) found = rangeOfSameText(content, plain, NSMaxRange(marker));
         }
@@ -237,7 +239,12 @@ static NSAttributedString *withLinesReplaced(NSAttributedString *rich, NSArray<R
     enumerateDifferences(_text, revised, ^(NSRange was, NSRange is) {
         if ([[self->_text substringWithRange:was] containsString:@"\n"] || [[revised substringWithRange:is] containsString:@"\n"]) keepsLines = NO;
     });
-    return keepsLines ? [revised componentsSeparatedByString:@"\n"] : nil;
+    if (!keepsLines) return nil;
+    NSArray<NSString *> *lines = [_text componentsSeparatedByString:@"\n"], *revisedLines = [revised componentsSeparatedByString:@"\n"];
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        if (lines[i].length == 0 && revisedLines[i].length > 0) return nil;
+    }
+    return revisedLines;
 }
 
 - (NSAttributedString *)styledTextRevisedTo:(NSString *)revised {
@@ -253,7 +260,6 @@ static NSAttributedString *withLinesReplaced(NSAttributedString *rich, NSArray<R
     for (NSUInteger i = _lines.count; i-- > 0;) {
         RichLine *line = _lines[i];
         if ([texts[i] isEqualToString:[_styled.string substringWithRange:line.range]]) continue;
-        if (line.plainRange.length == 0) return nil;
         [plain replaceCharactersInRange:line.plainRange withString:[texts[i] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]];
     }
     return plain;
@@ -281,11 +287,7 @@ static NSAttributedString *withLinesReplaced(NSAttributedString *rich, NSArray<R
         copies[NSPasteboardTypeRTF] = rtf;
         plain = [self plainCopyRevisedTo:revised] ?: [[NSAttributedString alloc] initWithRTF:rtf documentAttributes:nil].string;
     }
-    if (_notesText) {
-        NSData *notesCopy = [self notesCopyRevisedTo:revised];
-        if (!notesCopy) return nil;
-        copies[kNotesType] = notesCopy;
-    }
+    if (_notesText) copies[kNotesType] = [self notesCopyRevisedTo:revised];
     copies[NSPasteboardTypeString] = [plain dataUsingEncoding:NSUTF8StringEncoding];
     return copies;
 }
