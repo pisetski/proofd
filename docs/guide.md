@@ -142,8 +142,9 @@ like Notes, Mail, TextEdit, and Safari, and links, mentions, and emoji in Slack,
 browsers like Chrome.
 
 1. Select the text, hold <kbd>Command</kbd>, and press <kbd>C</kbd> twice.
-2. A card shows the corrected text. Each change is underlined, with the old words above it.
-   If there are too many changes for the card, it says how many aren't shown.
+2. A card shows the corrected text with each change underlined. If a word was only removed,
+   the word next to it is underlined. If there are too many changes for the card, it says how
+   many aren't shown. Hold <kbd>Option</kbd> to see your original.
 3. Press <kbd>Command</kbd> <kbd>V</kbd> to paste the corrected text over it.
 
 The card follows the pointer, so move it if the card is in the way.

@@ -1,6 +1,6 @@
 #import "../BusyIndicator.h"
 #import "../KeyCounts.h"
-#import "../RingView.h"
+#import "../ReviewView.h"
 #import "Expect.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -10,6 +10,7 @@ static NSInteger changeCount;
 static NSPoint cursor;
 static NSPanel *shown;
 static BOOL reducesMotion;
+static NSEventModifierFlags heldModifiers;
 static NSString *announced;
 static BOOL pressesAKeyAsTheCardOpens;
 
@@ -47,6 +48,12 @@ static void takeThePlaceOfTheMotionSetting(void) {
     Method method = class_getInstanceMethod([NSWorkspace class], @selector(accessibilityDisplayShouldReduceMotion));
     method_setImplementation(method, imp_implementationWithBlock(^BOOL(NSWorkspace *workspace) {
         return reducesMotion;
+    }));
+}
+
+static void takeThePlaceOfTheModifierKeys(void) {
+    method_setImplementation(class_getClassMethod([NSEvent class], @selector(modifierFlags)), imp_implementationWithBlock(^NSEventModifierFlags(Class class) {
+        return heldModifiers;
     }));
 }
 
@@ -113,13 +120,18 @@ static void expectTheCardToFollowTheCursor(void) {
     }
 }
 
-static RingView *ringIn(NSView *view) {
-    if ([view isKindOfClass:[RingView class]]) return (RingView *)view;
+static NSView *viewIn(NSView *view, Class kind) {
+    if ([view isKindOfClass:kind]) return view;
     for (NSView *subview in view.subviews) {
-        RingView *ring = ringIn(subview);
-        if (ring) return ring;
+        NSView *found = viewIn(subview, kind);
+        if (found) return found;
     }
     return nil;
+}
+
+static CGFloat spinnerFromTop(void) {
+    NSView *spinner = viewIn(shown.contentView, [NSProgressIndicator class]);
+    return spinner ? NSHeight(shown.contentView.frame) - NSMaxY(spinner.frame) : NAN;
 }
 
 static void expectTheCardToStayByTheCursorWhileItOpens(void) {
@@ -129,6 +141,7 @@ static void expectTheCardToStayByTheCursorWhileItOpens(void) {
     CGFloat right = NSMinX(shown.frame) - cursor.x, below = cursor.y - NSMaxY(shown.frame);
     [indicator finishWithReview:@[[Stretch stretchOf:StretchAdded text:@"hello there, this is a card wide enough to take a while to open"]]];
     NSUInteger sizes = 0;
+    CGFloat fromTop = spinnerFromTop();
     CGFloat width = NSWidth(shown.frame);
     for (NSUInteger step = 0; step < 6; step++) {
         cursor.x -= 20;
@@ -136,9 +149,8 @@ static void expectTheCardToStayByTheCursorWhileItOpens(void) {
         waitFor(0.035);
         NSPoint offset = NSMakePoint(NSMinX(shown.frame) - cursor.x, cursor.y - NSMaxY(shown.frame));
         expect(fabs(offset.x - right) <= 1 && fabs(offset.y - below) <= 1, [NSString stringWithFormat:@"the card is at %@ from the cursor while it opens", NSStringFromPoint(offset)]);
-        RingView *ring = ringIn(shown.contentView);
-        CGFloat ringFromTop = ring ? NSHeight(shown.contentView.frame) - NSMaxY(ring.frame) : 0;
-        expect(fabs(ringFromTop) <= 1, [NSString stringWithFormat:@"the ring fades %g below where it was, over the text", ringFromTop]);
+        CGFloat moved = fabs(spinnerFromTop() - fromTop);
+        expect(isnan(moved) || moved <= 1, [NSString stringWithFormat:@"the spinner fades %g away from where it was, over the text", moved]);
         sizes += NSWidth(shown.frame) > width;
         width = NSWidth(shown.frame);
     }
@@ -188,37 +200,53 @@ static void expectTheBadgeToShowAtOnce(void) {
     [indicator finishWithNoChanges];
 }
 
-static void expectTheRingToTurnUnlessMotionIsReduced(void) {
-    CursorBusyIndicator *turning = [[CursorBusyIndicator alloc] init];
-    expect([propertiesAnimatedInside(shown.contentView) containsObject:@"transform.rotation.z"], @"the ring turns while proofd works");
-    [turning finishWithNoChanges];
+static void expectTheOutcomeToReplaceTheSpinner(void) {
+    CursorBusyIndicator *indicator = [[CursorBusyIndicator alloc] init];
+    expect(viewIn(shown.contentView, [NSProgressIndicator class]) != nil, @"a spinner shows that proofd works");
+    [indicator finishWithNoChanges];
+    waitFor(0.2);
+    expect(viewIn(shown.contentView, [NSProgressIndicator class]) == nil, @"the spinner goes away");
+    NSString *noChanges = ((NSImageView *)viewIn(shown.contentView, [NSImageView class])).image.accessibilityDescription;
+    indicator = [[CursorBusyIndicator alloc] init];
+    [indicator finishWithFailure:@"Timed out"];
+    NSString *failure = ((NSImageView *)viewIn(shown.contentView, [NSImageView class])).image.accessibilityDescription;
+    expect([noChanges isEqualToString:@"Proofread"] && [failure isEqualToString:@"Proofreading failed"], [NSString stringWithFormat:@"each outcome has its symbol: %@, %@", noChanges, failure]);
+}
+
+static void expectTheCardToOpenWithItsTextInPlace(void) {
+    NSArray<Stretch *> *review = stretchesBetween(@"if the test pass", @"if the test passes");
+    CursorBusyIndicator *indicator = [[CursorBusyIndicator alloc] init];
+    [indicator finishWithReview:review];
+    ReviewView *card = (ReviewView *)viewIn(shown.contentView, [ReviewView class]);
+    expect([card.shownText isEqualToString:@"if the test passes"], card.shownText);
+    expect(!moves(propertiesAnimatedInside(card)), @"nothing in the card moves");
 
     reducesMotion = YES;
-    CursorBusyIndicator *still = [[CursorBusyIndicator alloc] init];
-    NSSet<NSString *> *animated = propertiesAnimatedInside(shown.contentView);
-    expect(!moves(animated), @"the ring stays in place with Reduce Motion");
-    expect([animated containsObject:@"opacity"], @"the ring fades with Reduce Motion, to show that proofd works");
-    waitFor(0.1);
-    [still finishWithNoChanges];
-    expect(!moves(propertiesAnimatedInside(shown.contentView)), @"the ring closes without moving with Reduce Motion");
-    CursorBusyIndicator *failing = [[CursorBusyIndicator alloc] init];
-    waitFor(0.1);
-    [failing finishWithFailure:@"Timed out"];
-    expect(!moves(propertiesAnimatedInside(shown.contentView)), @"the ring breaks without moving with Reduce Motion");
+    indicator = [[CursorBusyIndicator alloc] init];
+    [indicator finishWithReview:review];
+    card = (ReviewView *)viewIn(shown.contentView, [ReviewView class]);
+    expect(NSEqualSizes(shown.frame.size, card.frame.size), @"the card doesn't grow with Reduce Motion");
     reducesMotion = NO;
 }
 
-static void expectTheFixesToMoveUnlessMotionIsReduced(void) {
-    NSArray<Stretch *> *review = stretchesBetween(@"if the test pass", @"if the test passes");
-    CursorBusyIndicator *moving = [[CursorBusyIndicator alloc] init];
-    [moving finishWithReview:review];
-    expect([propertiesAnimatedInside(shown.contentView) containsObject:@"transform"], @"the new words push the old ones up");
-
-    reducesMotion = YES;
-    CursorBusyIndicator *still = [[CursorBusyIndicator alloc] init];
-    [still finishWithReview:review];
-    expect(!moves(propertiesAnimatedInside(shown.contentView)), @"nothing in the card moves with Reduce Motion");
-    reducesMotion = NO;
+static void expectTheOriginalWhileOptionIsHeld(void) {
+    CursorBusyIndicator *indicator = [[CursorBusyIndicator alloc] init];
+    [indicator finishWithReview:stretchesBetween(@"if the test pass", @"if the test passes")];
+    ReviewView *card = (ReviewView *)viewIn(shown.contentView, [ReviewView class]);
+    waitFor(0.3);
+    expect([card.shownText isEqualToString:@"if the test passes"], card.shownText);
+    heldModifiers = NSEventModifierFlagOption;
+    waitFor(0.15);
+    expect([card.shownText isEqualToString:@"if the test pass"], @"holding ⌥ shows the original");
+    heldModifiers = NSEventModifierFlagCommand;
+    waitFor(0.15);
+    expect([card.shownText isEqualToString:@"if the test passes"], @"letting go of ⌥ brings the corrected text back");
+    keys.presses++;
+    waitFor(0.15);
+    heldModifiers = NSEventModifierFlagOption;
+    waitFor(0.15);
+    expect([card.shownText isEqualToString:@"if the test passes"], @"a closed card no longer looks at ⌥");
+    heldModifiers = 0;
 }
 
 static void expectVoiceOverToHearTheResult(void) {
@@ -242,15 +270,19 @@ int main(void) {
         takeThePlaceOfTheClipboard();
         takeThePlaceOfTheCursor();
         takeThePlaceOfTheMotionSetting();
+        takeThePlaceOfTheModifierKeys();
         expectTheBadgeToShowAtOnce();
         expectVoiceOverToHearTheResult();
-        expectTheRingToTurnUnlessMotionIsReduced();
-        expectTheFixesToMoveUnlessMotionIsReduced();
+        expectTheOutcomeToReplaceTheSpinner();
+        expectTheCardToOpenWithItsTextInPlace();
+        expectTheOriginalWhileOptionIsHeld();
         expectTheCardToFollowTheCursor();
         expectTheCardToStayByTheCursorWhileItOpens();
         expectAReplacedCardToStopFollowing();
         expect(!closesAfter(^{}), @"the card stays while nothing happens");
         expect(!closesAfter(^{ keys.releases++; }), @"letting go of C doesn't close the card");
+        expect(!closesAfter(^{ heldModifiers = NSEventModifierFlagOption; }), @"holding ⌥ doesn't close the card");
+        heldModifiers = 0;
         expect(closesAfter(^{ keys.presses++; }), @"the next key press, like ⌘V, closes the card at once");
         expectAKeyPressedAsTheCardOpensToCloseIt();
         expect(closesAfter(^{ changeCount++; }), @"a newer copy closes the card at once");

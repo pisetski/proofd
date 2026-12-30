@@ -151,9 +151,9 @@ static NSString *withoutTheMiddle(NSString *text, BOOL followsChange, BOOL prece
     NSUInteger to = precedesChange ? MAX(startOfLastWords(text, mostBesideAChange), startOfLastLines(text)) : text.length;
     if (to <= from) return text;
     NSString *leftOut = [text substringWithRange:NSMakeRange(from, to - from)];
-    if (trimmed(leftOut).length == 0) return text;
     BOOL leavesOutALineBreak = [leftOut rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location != NSNotFound;
     NSString *cut = !followsChange ? @"… " : !precedesChange ? @" …" : leavesOutALineBreak ? @" …\n… " : @" … ";
+    if (trimmed(leftOut).length == 0 && leftOut.length <= cut.length) return text;
     return [NSString stringWithFormat:@"%@%@%@", [text substringToIndex:from], cut, [text substringFromIndex:to]];
 }
 

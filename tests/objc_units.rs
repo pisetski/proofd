@@ -73,17 +73,31 @@ fn a_review_shows_what_changed_in_whole_words() {
     compile_and_run_objc_test(&["Restyle.m", "Review.m"], "review_test");
 }
 
+const CARD_SOURCES: [&str; 5] = [
+    "MarkedTextView.m",
+    "Restyle.m",
+    "Review.m",
+    "ReviewView.m",
+    "Style.m",
+];
+
 #[test]
 fn a_review_card_counts_the_changes_it_shows() {
-    compile_and_run_objc_test(
-        &[
-            "FixesView.m",
-            "Restyle.m",
-            "Review.m",
-            "ReviewView.m",
-            "Style.m",
-        ],
+    compile_and_run_objc_test(&CARD_SOURCES, "review_view_test");
+}
+
+#[test]
+fn a_review_card_shows_its_text_from_right_to_left() {
+    compile_and_run_objc_test_with(
+        &CARD_SOURCES,
         "review_view_test",
+        &info_plist(),
+        &[
+            "-AppleTextDirection",
+            "YES",
+            "-NSForceRightToLeftWritingDirection",
+            "YES",
+        ],
     );
 }
 
@@ -97,11 +111,10 @@ fn a_review_card_closes_when_the_user_moves_on() {
     compile_and_run_objc_test(
         &[
             "BusyIndicator.m",
-            "FixesView.m",
+            "MarkedTextView.m",
             "Restyle.m",
             "Review.m",
             "ReviewView.m",
-            "RingView.m",
             "Style.m",
         ],
         "busy_indicator_test",
@@ -183,9 +196,8 @@ fn the_host_registers_the_service_under_the_port_in_its_info_plist() {
         &[
             "BusyIndicator.m",
             "DoubleCopy.m",
-            "FixesView.m",
+            "MarkedTextView.m",
             "ReviewView.m",
-            "RingView.m",
             "ServiceLog.m",
             "Style.m",
         ],

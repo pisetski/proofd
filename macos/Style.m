@@ -16,12 +16,7 @@ NSColor *appearanceColor(NSColor *light, NSColor *dark) {
     }];
 }
 
-NSColor *brightYellow(void) {
-    return [NSColor colorWithSRGBRed:1 green:0.8 blue:0.11 alpha:1];
-}
-
-NSFont *roundedFont(CGFloat size, NSFontWeight weight) {
-    NSFont *font = [NSFont systemFontOfSize:size weight:weight];
-    NSFontDescriptor *rounded = [font.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded];
-    return (rounded ? [NSFont fontWithDescriptor:rounded size:size] : nil) ?: font;
+NSColor *readableGrey(void) {
+    if (shouldIncreaseContrast()) return [NSColor labelColor];
+    return appearanceColor([NSColor colorWithSRGBRed:0.4 green:0.4 blue:0.42 alpha:1], [NSColor colorWithSRGBRed:0.68 green:0.68 blue:0.7 alpha:1]);
 }

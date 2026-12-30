@@ -6,7 +6,6 @@ BOOL shouldAnimateMotion(void);
 BOOL shouldIncreaseContrast(void);
 
 NSColor *appearanceColor(NSColor *light, NSColor *dark);
-NSColor *brightYellow(void);
-NSFont *roundedFont(CGFloat size, NSFontWeight weight);
+NSColor *readableGrey(void);
 
 NS_ASSUME_NONNULL_END
