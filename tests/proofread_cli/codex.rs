@@ -96,6 +96,7 @@ echo '{{"type":"item.completed","item":{{"type":"agent_message","text":"Fixed."}
         "include_permissions_instructions=false",
         "include_collaboration_mode_instructions=false",
         "model_reasoning_effort=\"low\"",
+        "analytics.enabled=false",
     ] {
         assert!(has_pair(&args, "-c", setting), "{setting}: {args:?}");
     }

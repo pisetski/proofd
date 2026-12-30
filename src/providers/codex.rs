@@ -24,6 +24,8 @@ const UNWANTED_FEATURES: [&str; 11] = [
 ];
 const LOGIN_STORE_SETTING: &str = "cli_auth_credentials_store";
 const ITEMS_WITHOUT_TOOLS: [&str; 3] = ["agent_message", "reasoning", "error"];
+// --ignore-user-config would also ignore that the user turned this off.
+const NO_ANALYTICS: &str = "analytics.enabled=false";
 const ONLY_THE_PROMPT_AND_THE_TEXT: [&str; 10] = [
     "web_search=\"disabled\"",
     "tools.experimental_request_user_input.enabled=false",
@@ -82,6 +84,7 @@ fn exec_args(model: &str, catalog: &Path, login_store: Option<&str>) -> Vec<OsSt
     for feature in UNWANTED_FEATURES {
         args.extend(["--disable", feature].map(OsString::from));
     }
+    args.extend(["-c", NO_ANALYTICS].map(OsString::from));
     for setting in ONLY_THE_PROMPT_AND_THE_TEXT {
         args.extend(["-c", setting].map(OsString::from));
     }
