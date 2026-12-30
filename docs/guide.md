@@ -142,14 +142,14 @@ like Notes, Mail, TextEdit, and Safari, and links, mentions, and emoji in Slack,
 browsers like Chrome.
 
 1. Select the text, hold <kbd>Command</kbd>, and press <kbd>C</kbd> twice.
-2. A card shows what changed: the old words crossed out, the new ones in green.
+2. A card shows the corrected text. Each change is underlined, with the old words above it.
+   If there are too many changes for the card, it says how many aren't shown.
 3. Press <kbd>Command</kbd> <kbd>V</kbd> to paste the corrected text over it.
 
 The card follows the pointer, so move it if the card is in the way.
 
-To keep the original, don't paste. The card closes when you press a key, click, or switch
-apps, and after 30 seconds. The corrected text stays on the clipboard until you copy
-something else.
+To keep the original, don't paste. The card stays until you press a key, click, or switch
+apps. The corrected text stays on the clipboard until you copy something else.
 
 If a badge appears instead of the card, the clipboard still has the text you copied.
 

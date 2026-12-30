@@ -1,6 +1,9 @@
 #import "BusyIndicator.h"
 #import "KeyCounts.h"
 #import "ReviewView.h"
+#import "RingView.h"
+#import "Style.h"
+#import <QuartzCore/QuartzCore.h>
 
 static const CGFloat kLegacyIndicatorSize = 30;
 static const CGFloat kGlassIndicatorSize = 34;
@@ -8,19 +11,17 @@ static const NSInteger kGlassStyleRegular = 0;
 static const NSInteger kGlassStyleClear = 1;
 static const CGFloat kIndicatorCursorOffset = 14;
 static const CGFloat kPillPadding = 10;
-static const CGFloat kPillSymbolGap = 5;
+static const CGFloat kPillRingGap = 3;
 static const CGFloat kBadgeRimWidth = 0.5;
-static const CGFloat kOutcomeSymbolPointSize = 13;
-static const CGFloat kReasonFontSize = 12;
+static const CGFloat kRimWidthWithMoreContrast = 2;
+static const CGFloat kReasonFontSize = 13;
 static const NSTimeInterval kCursorPollInterval = 1.0 / 60;
 static const NSTimeInterval kMovedOnPollInterval = 0.05;
-static const NSTimeInterval kFadeIn = 0.15;
-static const NSTimeInterval kCrossfade = 0.12;
-static const NSTimeInterval kFadeOut = 0.25;
+static const NSTimeInterval kCrossfade = 0.06;
+static const NSTimeInterval kFadeOut = 0.11;
 static const NSTimeInterval kNoChangesHold = 1.5;
 static const NSTimeInterval kFailureHold = 2.5;
-static const NSTimeInterval kReviewHold = 30;
-static const NSTimeInterval kGrowIntoCard = 0.22;
+static const NSTimeInterval kGrowIntoCard = 0.2;
 static const CGFloat kCardOpacityOnGlass = 0.7;
 
 static BOOL glassAvailable(void) {
@@ -50,9 +51,10 @@ static NSPoint indicatorOriginNearCursor(NSSize size) {
     return clampedIntoScreenUnderCursor(belowRightOfCursor, size, cursor);
 }
 
-static void centerInLeadingSquare(NSView *view) {
-    [view setFrameOrigin:NSMakePoint((indicatorSize() - NSWidth(view.frame)) / 2,
-                                     (indicatorSize() - NSHeight(view.frame)) / 2)];
+static NSRect rectBetween(NSRect from, NSRect to, CGFloat share) {
+    CGFloat (^between)(CGFloat, CGFloat) = ^(CGFloat start, CGFloat end) { return start + (end - start) * share; };
+    return NSMakeRect(between(NSMinX(from), NSMinX(to)), between(NSMinY(from), NSMinY(to)),
+                      between(NSWidth(from), NSWidth(to)), between(NSHeight(from), NSHeight(to)));
 }
 
 static NSPanel *makeIndicatorPanel(void) {
@@ -86,15 +88,18 @@ static NSPanel *makeIndicatorPanel(void) {
 
 - (void)drawRect:(NSRect)dirtyRect {
     if (self.backgroundOpacity == 0) return;
-    NSRect shape = NSInsetRect(self.bounds, kBadgeRimWidth / 2, kBadgeRimWidth / 2);
-    CGFloat radius = indicatorSize() / 2 - kBadgeRimWidth / 2;
+    BOOL hasSolidRim = shouldIncreaseContrast();
+    CGFloat rim = hasSolidRim ? kRimWidthWithMoreContrast : kBadgeRimWidth;
+    NSRect shape = NSInsetRect(self.bounds, rim / 2, rim / 2);
+    CGFloat radius = indicatorSize() / 2 - rim / 2;
     NSBezierPath *capsule = [NSBezierPath bezierPathWithRoundedRect:shape xRadius:radius yRadius:radius];
-    CGFloat opacity = self.backgroundOpacity;
-    [appearanceColor([NSColor colorWithWhite:1 alpha:opacity], [NSColor colorWithWhite:0.2 alpha:opacity]) setFill];
+    CGFloat opacity = hasSolidRim ? 1 : self.backgroundOpacity;
+    [appearanceColor([NSColor colorWithWhite:1 alpha:opacity], [NSColor colorWithWhite:0.17 alpha:opacity]) setFill];
     [capsule fill];
     if (opacity < 1) return;
-    capsule.lineWidth = kBadgeRimWidth;
-    [appearanceColor([NSColor colorWithWhite:0 alpha:0.12], [NSColor colorWithWhite:1 alpha:0.16]) setStroke];
+    capsule.lineWidth = rim;
+    NSColor *faintRim = appearanceColor([NSColor colorWithWhite:0 alpha:0.12], [NSColor colorWithWhite:1 alpha:0.16]);
+    [hasSolidRim ? [NSColor labelColor] : faintRim setStroke];
     [capsule stroke];
 }
 
@@ -115,63 +120,37 @@ static NSView *makeGlassHosting(NSView *content) {
     return glass;
 }
 
-static NSProgressIndicator *makeSpinner(void) {
-    NSProgressIndicator *spinner = [[NSProgressIndicator alloc] init];
-    spinner.style = NSProgressIndicatorStyleSpinning;
-    spinner.controlSize = NSControlSizeSmall;
-    spinner.usesThreadedAnimation = YES;
-    [spinner sizeToFit];
-    centerInLeadingSquare(spinner);
-    return spinner;
-}
-
-static NSImageView *makeOutcomeSymbol(BOOL success) {
-    NSString *name = success ? @"checkmark" : @"exclamationmark.triangle.fill";
-    NSString *description = success ? @"Proofread" : @"Proofreading failed";
-    NSImageView *symbol = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:name
-                                                                     accessibilityDescription:description]];
-    symbol.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:kOutcomeSymbolPointSize
-                                                                                 weight:NSFontWeightSemibold];
-    symbol.contentTintColor = success ? [NSColor systemGreenColor] : [NSColor systemOrangeColor];
-    [symbol sizeToFit];
-    centerInLeadingSquare(symbol);
-    return symbol;
-}
-
 static NSTextField *makeReasonLabel(NSString *reason) {
     NSTextField *label = [NSTextField labelWithString:reason];
-    label.font = [NSFont systemFontOfSize:kReasonFontSize weight:NSFontWeightMedium];
+    label.font = roundedFont(kReasonFontSize, NSFontWeightMedium);
     label.textColor = [NSColor labelColor];
     [label sizeToFit];
     return label;
 }
 
-static NSSize layOutPill(NSImageView *symbol, NSTextField *label) {
+static NSSize layOutPill(NSTextField *label) {
     CGFloat labelTextInset = (NSWidth(label.frame) - ceil(label.attributedStringValue.size.width)) / 2;
-    [symbol setFrameOrigin:NSMakePoint(kPillPadding, NSMinY(symbol.frame))];
-    [label setFrameOrigin:NSMakePoint(NSMaxX(symbol.frame) + kPillSymbolGap - labelTextInset,
-                                      (indicatorSize() - NSHeight(label.frame)) / 2)];
+    [label setFrameOrigin:NSMakePoint(indicatorSize() + kPillRingGap - labelTextInset, (indicatorSize() - NSHeight(label.frame)) / 2)];
     return NSMakeSize(NSMaxX(label.frame) - labelTextInset + kPillPadding, indicatorSize());
 }
 
-static BOOL shouldAnimateMotion(void) {
-    return ![[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion];
-}
-
-// Looked up by name so the host still builds with SDKs older than macOS 14.
-static void bounceIfAvailable(NSImageView *symbol) {
-    id bounce = [NSClassFromString(@"NSSymbolBounceEffect") performSelector:@selector(effect)];
-    if (bounce) [symbol performSelector:@selector(addSymbolEffect:) withObject:bounce];
+// proofd is never the active app, and an announcement is all that VoiceOver gets from it.
+static void announce(NSString *text) {
+    NSDictionary *announcement = @{
+        NSAccessibilityAnnouncementKey: text,
+        NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh),
+    };
+    NSAccessibilityPostNotificationWithUserInfo(NSApp, NSAccessibilityAnnouncementRequestedNotification, announcement);
 }
 
 @implementation CursorBusyIndicator {
     NSPanel *_panel;
     NSView *_glass;
     BadgeView *_badge;
-    NSProgressIndicator *_spinner;
+    RingView *_ring;
     NSTimer *_cursorPoll;
     id _clickMonitor;
-    id _appSwitchObserver;
+    NSArray *_workspaceObservers;
     NSTimer *_movedOnPoll;
     BOOL _closed;
 }
@@ -185,25 +164,15 @@ static __weak CursorBusyIndicator *visibleIndicator;
     _panel = makeIndicatorPanel();
     _badge = [[BadgeView alloc] initWithFrame:NSMakeRect(0, 0, indicatorSize(), indicatorSize())];
     _badge.wantsLayer = YES;
-    _spinner = makeSpinner();
-    [_badge addSubview:_spinner];
+    _ring = [[RingView alloc] initWithSize:indicatorSize()];
+    [_badge addSubview:_ring];
     _glass = makeGlassHosting(_badge);
     _badge.backgroundOpacity = _glass ? 0 : 1;
     _panel.contentView = _glass ?: _badge;
-    [_spinner startAnimation:nil];
     [self redisplayAndRecomputeShadow];
-    [self fadeIn];
+    [_panel orderFrontRegardless];
     [self startFollowingCursor];
     return self;
-}
-
-- (void)fadeIn {
-    _panel.alphaValue = 0;
-    [_panel orderFrontRegardless];
-    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-        context.duration = kFadeIn;
-        self->_panel.animator.alphaValue = 1;
-    }];
 }
 
 // Polled because while proofd runs the run loop spins but never dispatches mouse-moved events.
@@ -223,76 +192,101 @@ static __weak CursorBusyIndicator *visibleIndicator;
 }
 
 - (void)finishWithNoChanges {
-    [self showOutcome:makeOutcomeSymbol(YES) reason:makeReasonLabel(@"No changes") holdFor:kNoChangesHold];
+    [_ring close];
+    [self showReason:@"No changes" holdFor:kNoChangesHold];
 }
 
 - (void)finishWithFailure:(NSString *)reason {
-    [self showOutcome:makeOutcomeSymbol(NO) reason:makeReasonLabel(reason) holdFor:kFailureHold];
+    [_ring comeApart];
+    [self showReason:reason holdFor:kFailureHold];
 }
 
 - (void)finishWithReview:(NSArray<Stretch *> *)review {
     if (_closed) return;
+    uint32_t presses = keyCounts().presses;
     [_cursorPoll invalidate];
     if (_glass) {
         setGlassStyle(_glass, kGlassStyleRegular);
         _badge.backgroundOpacity = kCardOpacityOnGlass;
     }
-    [self growIntoCardHolding:[[ReviewView alloc] initWithReview:review]];
-    [self closeWhenTheUserMovesOn];
-    [self fadeOutAfter:kReviewHold];
+    ReviewView *card = [[ReviewView alloc] initWithReview:review];
+    [self growIntoCardHolding:card];
+    if (shouldAnimateMotion()) [card playFixes];
+    [self closeWhenTheUserMovesOnFrom:presses];
+    announce(card.spokenReview);
 }
 
 - (void)growIntoCardHolding:(ReviewView *)card {
-    NSRect grown = {indicatorOriginNearCursor(card.frame.size), card.frame.size};
     [card setFrameOrigin:NSMakePoint(0, NSHeight(_badge.frame) - NSHeight(card.frame))];
-    card.autoresizingMask = NSViewMaxXMargin | NSViewMinYMargin;
+    card.autoresizingMask = _ring.autoresizingMask = NSViewMaxXMargin | NSViewMinYMargin;
     card.alphaValue = 0;
     [_badge addSubview:card];
-    [self crossfadeSpinnerInto:@[card]];
-    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
-        context.duration = shouldAnimateMotion() ? kGrowIntoCard : 0;
-        [self->_panel.animator setFrame:grown display:YES];
-    } completionHandler:^{
-        if (self->_closed) return;
-        [self redisplayAndRecomputeShadow];
-        [self startFollowingCursor];
+    [self crossfadeRingInto:card];
+    if (shouldAnimateMotion()) [self growBesideCursorTo:card.frame.size];
+    else [self settleAt:card.frame.size];
+}
+
+- (void)growBesideCursorTo:(NSSize)size {
+    NSRect badge = _panel.frame;
+    NSPoint start = [NSEvent mouseLocation];
+    __block CFTimeInterval began = 0;
+    _cursorPoll = [NSTimer scheduledTimerWithTimeInterval:kCursorPollInterval repeats:YES block:^(NSTimer *timer) {
+        if (began == 0) began = CACurrentMediaTime();
+        CGFloat time = (CACurrentMediaTime() - began) / kGrowIntoCard;
+        if (time >= 1) {
+            [timer invalidate];
+            [self settleAt:size];
+            return;
+        }
+        NSPoint cursor = [NSEvent mouseLocation];
+        NSRect small = NSOffsetRect(badge, cursor.x - start.x, cursor.y - start.y);
+        [self->_panel setFrame:rectBetween(small, (NSRect){indicatorOriginNearCursor(size), size}, 1 - pow(1 - time, 4)) display:YES];
     }];
 }
 
+- (void)settleAt:(NSSize)size {
+    [_panel setFrame:(NSRect){indicatorOriginNearCursor(size), size} display:YES];
+    [self redisplayAndRecomputeShadow];
+    [self startFollowingCursor];
+}
+
 // macOS reports clicks in other apps without a permission, but only the number of key presses, like the ⌘V that pastes.
-- (void)closeWhenTheUserMovesOn {
-    __weak CursorBusyIndicator *indicator = self;
-    uint32_t presses = keyCounts().presses;
+// Nothing else holds the indicator once the service is done, so these hold it until it closes.
+- (void)closeWhenTheUserMovesOnFrom:(uint32_t)presses {
     NSInteger changeCount = [NSPasteboard generalPasteboard].changeCount;
     _movedOnPoll = [NSTimer scheduledTimerWithTimeInterval:kMovedOnPollInterval repeats:YES block:^(NSTimer *timer) {
         if (keyCounts().presses == presses && [NSPasteboard generalPasteboard].changeCount == changeCount) return;
         [timer invalidate];
-        [indicator fadeOutAndClose];
+        [self close];
     }];
     _clickMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
                                                            handler:^(NSEvent *event) {
-        [indicator fadeOutAndClose];
+        [self close];
     }];
-    _appSwitchObserver = [[[NSWorkspace sharedWorkspace] notificationCenter]
-        addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:nil usingBlock:^(NSNotification *notification) {
-        [indicator fadeOutAndClose];
-    }];
+    NSNotificationCenter *workspace = [[NSWorkspace sharedWorkspace] notificationCenter];
+    NSMutableArray *observers = [NSMutableArray array];
+    for (NSNotificationName movedOn in @[NSWorkspaceDidActivateApplicationNotification, NSWorkspaceScreensDidSleepNotification]) {
+        [observers addObject:[workspace addObserverForName:movedOn object:nil queue:nil usingBlock:^(NSNotification *notification) {
+            [self close];
+        }]];
+    }
+    _workspaceObservers = observers;
 }
 
-- (void)showOutcome:(NSImageView *)symbol reason:(NSTextField *)reason holdFor:(NSTimeInterval)hold {
+- (void)showReason:(NSString *)reason holdFor:(NSTimeInterval)hold {
     if (_closed) return;
+    announce(reason);
     if (_glass) setGlassStyle(_glass, kGlassStyleRegular);
-    [self growIntoPillHolding:symbol reason:reason];
-
-    NSArray<NSView *> *incoming = @[symbol, reason];
-    for (NSView *view in incoming) {
-        view.alphaValue = 0;
-        [_badge addSubview:view];
-    }
+    NSTextField *label = makeReasonLabel(reason);
+    NSSize pill = layOutPill(label);
+    [_panel setFrame:(NSRect){indicatorOriginNearCursor(pill), pill} display:NO];
+    label.alphaValue = 0;
+    [_badge addSubview:label];
     [self redisplayAndRecomputeShadow];
-    [self crossfadeSpinnerInto:incoming];
-    if (shouldAnimateMotion()) bounceIfAvailable(symbol);
-
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = kCrossfade;
+        label.animator.alphaValue = 1;
+    }];
     [self fadeOutAfter:hold];
 }
 
@@ -302,20 +296,14 @@ static __weak CursorBusyIndicator *visibleIndicator;
     });
 }
 
-- (void)growIntoPillHolding:(NSImageView *)symbol reason:(NSTextField *)reason {
-    NSSize pill = layOutPill(symbol, reason);
-    [_panel setFrame:(NSRect){indicatorOriginNearCursor(pill), pill} display:NO];
-}
-
-- (void)crossfadeSpinnerInto:(NSArray<NSView *> *)incoming {
-    NSProgressIndicator *spinner = _spinner;
+- (void)crossfadeRingInto:(ReviewView *)card {
+    RingView *ring = _ring;
     [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
         context.duration = kCrossfade;
-        spinner.animator.alphaValue = 0;
-        for (NSView *view in incoming) view.animator.alphaValue = 1;
+        ring.animator.alphaValue = 0;
+        card.animator.alphaValue = 1;
     } completionHandler:^{
-        [spinner stopAnimation:nil];
-        [spinner removeFromSuperview];
+        [ring removeFromSuperview];
     }];
 }
 
@@ -334,9 +322,9 @@ static __weak CursorBusyIndicator *visibleIndicator;
     [_cursorPoll invalidate];
     [_panel close];
     if (_clickMonitor) [NSEvent removeMonitor:_clickMonitor];
-    if (_appSwitchObserver) [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:_appSwitchObserver];
+    for (id observer in _workspaceObservers) [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:observer];
     _clickMonitor = nil;
-    _appSwitchObserver = nil;
+    _workspaceObservers = nil;
     [_movedOnPoll invalidate];
 }
 

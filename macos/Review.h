@@ -18,7 +18,7 @@ typedef NS_ENUM(NSInteger, StretchKind) {
 @end
 
 NSArray<Stretch *> *stretchesBetween(NSString *original, NSString *revised);
-NSArray<Stretch *> *withoutTextFarFromChanges(NSArray<Stretch *> *stretches);
+NSArray<Stretch *> *withoutTextFarFromChanges(NSArray<Stretch *> *stretches, NSUInteger mostBesideAChange);
 NSUInteger numberOfChanges(NSArray<Stretch *> *stretches);
 NSArray<Stretch *> *upToChange(NSUInteger last, NSArray<Stretch *> *stretches);
 

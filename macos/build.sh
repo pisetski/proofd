@@ -27,6 +27,7 @@ clang "$SCRIPT_DIR"/*.m \
     -o "$BIN_DIR/proofd-service-host" \
     -framework AppKit \
     -framework Foundation \
+    -framework QuartzCore \
     -fobjc-arc \
     -Wall \
     -mmacosx-version-min=13.0

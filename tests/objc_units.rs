@@ -27,7 +27,15 @@ fn compile_and_run_objc_test_with(sources: &[&str], test: &str, info_plist: &str
     let binary = dir.path().join(test);
 
     let compiled = Command::new("clang")
-        .args(["-fobjc-arc", "-framework", "AppKit", "-Wall", "-Werror"])
+        .args([
+            "-fobjc-arc",
+            "-framework",
+            "AppKit",
+            "-framework",
+            "QuartzCore",
+            "-Wall",
+            "-Werror",
+        ])
         .args(sources.iter().map(|source| macos.join(source)))
         .arg(macos.join("tests").join(format!("{test}.m")))
         .arg("-o")
@@ -68,7 +76,13 @@ fn a_review_shows_what_changed_in_whole_words() {
 #[test]
 fn a_review_card_counts_the_changes_it_shows() {
     compile_and_run_objc_test(
-        &["Restyle.m", "Review.m", "ReviewView.m"],
+        &[
+            "FixesView.m",
+            "Restyle.m",
+            "Review.m",
+            "ReviewView.m",
+            "Style.m",
+        ],
         "review_view_test",
     );
 }
@@ -81,7 +95,15 @@ fn only_command_c_pressed_twice_is_a_double_copy() {
 #[test]
 fn a_review_card_closes_when_the_user_moves_on() {
     compile_and_run_objc_test(
-        &["BusyIndicator.m", "Restyle.m", "Review.m", "ReviewView.m"],
+        &[
+            "BusyIndicator.m",
+            "FixesView.m",
+            "Restyle.m",
+            "Review.m",
+            "ReviewView.m",
+            "RingView.m",
+            "Style.m",
+        ],
         "busy_indicator_test",
     );
 }
@@ -161,8 +183,11 @@ fn the_host_registers_the_service_under_the_port_in_its_info_plist() {
         &[
             "BusyIndicator.m",
             "DoubleCopy.m",
+            "FixesView.m",
             "ReviewView.m",
+            "RingView.m",
             "ServiceLog.m",
+            "Style.m",
         ],
     ]
     .concat();

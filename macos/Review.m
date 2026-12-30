@@ -2,7 +2,6 @@
 #import "Restyle.h"
 
 static const NSUInteger kLongestWholeText = 240;
-static const NSUInteger kMostTextBesideAChange = 40;
 static const NSUInteger kLongestWholeChange = 120;
 static const NSUInteger kMostWholeLineBreaks = 5;
 static const NSUInteger kMostLineBreaksBesideAChange = 2;
@@ -45,7 +44,24 @@ static NSRange grownToWordEnd(NSRange range, NSString *text) {
     return NSMakeRange(range.location, end - range.location);
 }
 
+static BOOL isPunctuation(NSString *text) {
+    NSString *visible = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    return [visible stringByTrimmingCharactersInSet:[NSCharacterSet punctuationCharacterSet]].length == 0;
+}
+
+static BOOL changesOnlyPunctuation(Change change, NSString *original, NSString *revised) {
+    NSString *was = [original substringWithRange:change.original], *is = [revised substringWithRange:change.revised];
+    BOOL changesOnlySpaces = [[was stringByAppendingString:is] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]].length == 0;
+    return isPunctuation(was) && isPunctuation(is) && !changesOnlySpaces;
+}
+
 static Change grownToWholeWords(Change change, NSString *original, NSString *revised) {
+    if (changesOnlyPunctuation(change, original, revised)) {
+        return (Change){
+            grownToWordEnd(grownToWordStart(change.original, original), original),
+            grownToWordEnd(grownToWordStart(change.revised, revised), revised),
+        };
+    }
     BOOL splitsStart = splitsAWordAt(change.original.location, original) || splitsAWordAt(change.revised.location, revised);
     BOOL splitsEnd = splitsAWordAt(NSMaxRange(change.original), original) || splitsAWordAt(NSMaxRange(change.revised), revised);
     if (splitsStart) change = (Change){grownToWordStart(change.original, original), grownToWordStart(change.revised, revised)};
@@ -114,25 +130,25 @@ static NSUInteger startOfLastLines(NSString *text) {
     return 0;
 }
 
-static NSUInteger endOfFirstWords(NSString *text) {
-    if (text.length <= kMostTextBesideAChange) return text.length;
-    NSRange start = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, kMostTextBesideAChange)];
+static NSUInteger endOfFirstWords(NSString *text, NSUInteger most) {
+    if (text.length <= most) return text.length;
+    NSRange start = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, most)];
     NSRange space = [text rangeOfCharacterFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet] options:NSBackwardsSearch range:start];
     return space.location == NSNotFound || space.location == 0 ? start.length : space.location;
 }
 
-static NSUInteger startOfLastWords(NSString *text) {
-    if (text.length <= kMostTextBesideAChange) return 0;
-    NSUInteger characterBefore = text.length - kMostTextBesideAChange - 1;
+static NSUInteger startOfLastWords(NSString *text, NSUInteger most) {
+    if (text.length <= most) return 0;
+    NSUInteger characterBefore = text.length - most - 1;
     NSRange end = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(characterBefore, text.length - characterBefore)];
     NSRange space = [text rangeOfCharacterFromSet:[NSCharacterSet whitespaceAndNewlineCharacterSet] options:0 range:end];
     BOOL hasWordAfter = space.location != NSNotFound && NSMaxRange(space) < text.length;
     return hasWordAfter ? NSMaxRange(space) : end.location;
 }
 
-static NSString *withoutTheMiddle(NSString *text, BOOL followsChange, BOOL precedesChange) {
-    NSUInteger from = followsChange ? MIN(endOfFirstWords(text), endOfFirstLines(text)) : 0;
-    NSUInteger to = precedesChange ? MAX(startOfLastWords(text), startOfLastLines(text)) : text.length;
+static NSString *withoutTheMiddle(NSString *text, BOOL followsChange, BOOL precedesChange, NSUInteger mostBesideAChange) {
+    NSUInteger from = followsChange ? MIN(endOfFirstWords(text, mostBesideAChange), endOfFirstLines(text)) : 0;
+    NSUInteger to = precedesChange ? MAX(startOfLastWords(text, mostBesideAChange), startOfLastLines(text)) : text.length;
     if (to <= from) return text;
     NSString *leftOut = [text substringWithRange:NSMakeRange(from, to - from)];
     if (trimmed(leftOut).length == 0) return text;
@@ -141,17 +157,17 @@ static NSString *withoutTheMiddle(NSString *text, BOOL followsChange, BOOL prece
     return [NSString stringWithFormat:@"%@%@%@", [text substringToIndex:from], cut, [text substringFromIndex:to]];
 }
 
-NSArray<Stretch *> *withoutTextFarFromChanges(NSArray<Stretch *> *stretches) {
+NSArray<Stretch *> *withoutTextFarFromChanges(NSArray<Stretch *> *stretches, NSUInteger mostBesideAChange) {
     NSString *all = [[stretches valueForKey:@"text"] componentsJoinedByString:@""];
     if (all.length <= kLongestWholeText && numberOfLineBreaks(all) <= kMostWholeLineBreaks) return stretches;
     NSMutableArray<Stretch *> *shortened = [NSMutableArray array];
     [stretches enumerateObjectsUsingBlock:^(Stretch *stretch, NSUInteger i, BOOL *stop) {
         BOOL followsChange = i > 0, precedesChange = i + 1 < stretches.count;
         if (stretch.kind != StretchKept) followsChange = precedesChange = YES;
-        NSUInteger longest = stretch.kind == StretchKept ? kMostTextBesideAChange * (followsChange + precedesChange) : kLongestWholeChange;
+        NSUInteger longest = stretch.kind == StretchKept ? mostBesideAChange * (followsChange + precedesChange) : kLongestWholeChange;
         BOOL isLong = stretch.text.length > longest || numberOfLineBreaks(stretch.text) > kMostLineBreaksBesideAChange;
         BOOL canBeCut = isLong && (followsChange || precedesChange);
-        [shortened addObject:canBeCut ? [Stretch stretchOf:stretch.kind text:withoutTheMiddle(stretch.text, followsChange, precedesChange)] : stretch];
+        [shortened addObject:canBeCut ? [Stretch stretchOf:stretch.kind text:withoutTheMiddle(stretch.text, followsChange, precedesChange, mostBesideAChange)] : stretch];
     }];
     return shortened;
 }

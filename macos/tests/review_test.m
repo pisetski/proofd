@@ -39,10 +39,19 @@ static void expectWordsToStayWholeAroundAnApostrophe(void) {
     expectChanges(@"the dogs bone", @"the dogs’ bone", @"the [-dogs-]{+dogs’+} bone");
 }
 
-static void expectPunctuationToBeMarkedAlone(void) {
-    expectChanges(@"However I agree", @"However, I agree", @"However{+,+} I agree");
-    expectChanges(@"Is it done.", @"Is it done?", @"Is it done[-.-]{+?+}");
+static void expectPunctuationToBeMarkedWithItsWord(void) {
+    expectChanges(@"However I agree", @"However, I agree", @"[-However-]{+However,+} I agree");
+    expectChanges(@"Is it done.", @"Is it done?", @"Is it [-done.-]{+done?+}");
+    expectChanges(@"the meeting, he said", @"the meeting; he said", @"the [-meeting,-]{+meeting;+} he said");
+    expectChanges(@"a so called fix", @"a \"so called\" fix", @"a [-so-]{+\"so+} [-called-]{+called\"+} fix");
+    expectChanges(@"a well known fix", @"a well-known fix", @"a [-well known-]{+well-known+} fix");
+    expectChanges(@"the reprot, he said", @"the report; he said", @"the [-reprot,-]{+report;+} he said");
     expectChanges(@"nice 👍🏽 wrk", @"nice 👍🏽 work", @"nice 👍🏽 [-wrk-]{+work+}");
+    expectChanges(@"one  two", @"one two", @"one [- -]two");
+}
+
+static NSArray<Stretch *> *shortenedText(NSArray<Stretch *> *stretches) {
+    return withoutTextFarFromChanges(stretches, 40);
 }
 
 static NSString *words(NSString *word, NSUInteger count) {
@@ -51,20 +60,23 @@ static NSString *words(NSString *word, NSUInteger count) {
 
 static void expectOnlyLongTextToBeCut(void) {
     NSArray<Stretch *> *brief = stretchesBetween([words(@"okay", 20) stringByAppendingString:@"helo"], [words(@"okay", 20) stringByAppendingString:@"hello"]);
-    expectMarked(withoutTextFarFromChanges(brief), marked(brief), @"a short message stays whole");
+    expectMarked(shortenedText(brief), marked(brief), @"a short message stays whole");
 
     NSString *before = words(@"before", 40), *between = words(@"between", 40), *after = [@" " stringByAppendingString:words(@"after", 40)];
     NSString *original = [NSString stringWithFormat:@"%@helo %@wrld%@", before, between, after];
     NSString *revised = [NSString stringWithFormat:@"%@hello %@world%@", before, between, after];
-    expectMarked(withoutTextFarFromChanges(stretchesBetween(original, revised)),
+    expectMarked(shortenedText(stretchesBetween(original, revised)),
                  @"… before before before before before [-helo-]{+hello+} between between between between … "
                  @"between between between between between [-wrld-]{+world+} after after after after after after …",
                  @"a long message keeps the words around each change");
+    expectMarked(withoutTextFarFromChanges(stretchesBetween(original, revised), 20),
+                 @"… before before [-helo-]{+hello+} between between … between between [-wrld-]{+world+} after after after …",
+                 @"it keeps fewer words when there is less room");
 }
 
 static void expectALongChangeToBeCut(void) {
     NSArray<Stretch *> *stretches = @[[Stretch stretchOf:StretchKept text:@"so "], [Stretch stretchOf:StretchRemoved text:words(@"gone", 60)]];
-    expectMarked(withoutTextFarFromChanges(stretches),
+    expectMarked(shortenedText(stretches),
                  @"so [-gone gone gone gone gone gone gone gone … gone gone gone gone gone gone gone gone -]", @"a long change keeps its ends");
 }
 
@@ -73,25 +85,25 @@ static void expectNoCutThatLeavesOutNothing(void) {
     NSString *kept = [NSString stringWithFormat:@"%@ %@", word, word];
     Stretch *change = [Stretch stretchOf:StretchAdded text:words(@"new", 25)];
     NSArray<Stretch *> *stretches = @[change, [Stretch stretchOf:StretchKept text:kept], change];
-    expectMarked(withoutTextFarFromChanges(stretches), marked(stretches), @"a space alone is not left out");
+    expectMarked(shortenedText(stretches), marked(stretches), @"a space alone is not left out");
 }
 
 static void expectACutToKeepLinesApart(void) {
     NSString *line = [words(@"line", 30) stringByAppendingString:@"\n"];
     NSString *kept = [NSString stringWithFormat:@"%@%@%@", line, line, line];
     NSArray<Stretch *> *stretches = stretchesBetween([NSString stringWithFormat:@"helo %@wrld", kept], [NSString stringWithFormat:@"hello %@world", kept]);
-    NSString *cut = marked(withoutTextFarFromChanges(stretches));
+    NSString *cut = marked(shortenedText(stretches));
     expect([cut containsString:@" …\n… "], [NSString stringWithFormat:@"lines left out are not joined: %@", cut]);
 }
 
 static void expectManyShortLinesToBeCut(void) {
     NSArray<Stretch *> *stretches = stretchesBetween(@"a\nb\nc\nd\ne\nhelo\na\nb\nc\nd\ne", @"a\nb\nc\nd\ne\nhello\na\nb\nc\nd\ne");
-    expectMarked(withoutTextFarFromChanges(stretches), @"… d\ne\n[-helo-]{+hello+}\na\nb …", @"short lines far from a change are left out");
+    expectMarked(shortenedText(stretches), @"… d\ne\n[-helo-]{+hello+}\na\nb …", @"short lines far from a change are left out");
 }
 
 static void expectACutNotToSplitACharacter(void) {
     NSString *emoji = [@"" stringByPaddingToLength:4 * 120 withString:@"👍🏽" startingAtIndex:0];
-    NSString *cut = marked(withoutTextFarFromChanges(stretchesBetween([@"helo " stringByAppendingString:emoji], [@"hello " stringByAppendingString:emoji])));
+    NSString *cut = marked(shortenedText(stretchesBetween([@"helo " stringByAppendingString:emoji], [@"hello " stringByAppendingString:emoji])));
     NSString *kept = [cut stringByReplacingOccurrencesOfString:@"👍🏽" withString:@""];
     expect([kept isEqualToString:@"[-helo-]{+hello+}  …"], [NSString stringWithFormat:@"whole emoji stay: %@", kept]);
 }
@@ -109,7 +121,7 @@ int main(void) {
         expectEachChangeToShowTheOldWordBesideTheNew();
         expectAWordThatIsOnlyLeftOutToHaveNothingBesideIt();
         expectWordsToStayWholeAroundAnApostrophe();
-        expectPunctuationToBeMarkedAlone();
+        expectPunctuationToBeMarkedWithItsWord();
         expectOnlyLongTextToBeCut();
         expectALongChangeToBeCut();
         expectNoCutThatLeavesOutNothing();
