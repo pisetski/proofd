@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs proofd.app to ~/Applications, links its proofd CLI into ~/.local/bin,
-# starts it at login and turns on its service in the Services menu. Asks which model to use
-# unless there is a config already. Safe to re-run to update.
+# and starts it at login. Asks which model to use unless there is a config already.
+# Safe to re-run to update.
 # Downloads the latest release, or builds this checkout when given --from-source.
 set -euo pipefail
 
@@ -9,7 +9,6 @@ APP_PATH="$HOME/Applications/proofd.app"
 CLI_LINK="$HOME/.local/bin/proofd"
 LOGIN_AGENT="$HOME/Library/LaunchAgents/io.github.pisetski.proofd.plist"
 RELEASE_URL="https://github.com/pisetski/proofd/releases/latest/download/proofd-$(uname -m).tar.gz"
-SERVICE="io.github.pisetski.proofd - Proofread Clipboard - proofreadClipboardService"
 CONFIG_PATH="$HOME/.config/proofd/config.toml"
 LOCAL_SERVER="http://localhost:9931/v1"
 LOCAL_MODEL="unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
@@ -35,32 +34,19 @@ download_app() {
     mv "$download_dir/proofd.app" "$APP_PATH"
 }
 
-service_has_settings() {
-    [[ "$(defaults read pbs NSServicesStatus 2>/dev/null)" == *"\"$SERVICE\""* ]]
-}
-
-# System Settings keeps the same entry. macOS ignores it unless the switches are booleans or numbers.
-turn_on_service() {
-    defaults write pbs NSServicesStatus -dict-add "$SERVICE" '<dict>
-        <key>enabled_context_menu</key><true/>
-        <key>enabled_services_menu</key><true/>
-        <key>key_equivalent</key><string>^$.</string>
-        <key>presentation_modes</key><dict>
-            <key>ContextMenu</key><true/>
-            <key>ServicesMenu</key><true/>
-        </dict>
-    </dict>'
+login_agent_label() {
+    echo "gui/$UID/$(basename "$LOGIN_AGENT" .plist)"
 }
 
 # The host has to run all the time to notice a double copy.
 start_at_login() {
     mkdir -p "$(dirname "$LOGIN_AGENT")" &&
         sed "s|APP_PATH|$APP_PATH|" "$1" >"$LOGIN_AGENT" &&
-        { launchctl bootout "gui/$UID/$(basename "$LOGIN_AGENT" .plist)" 2>/dev/null || true; } &&
+        { launchctl bootout "$(login_agent_label)" 2>/dev/null || true; } &&
         launchctl bootstrap "gui/$UID" "$LOGIN_AGENT" 2>/dev/null
 }
 
-# Leaves out XDG_CONFIG_HOME: the Services menu doesn't see variables set in a shell.
+# Leaves out XDG_CONFIG_HOME: the app doesn't see variables set in a shell.
 existing_config() {
     local config
     for config in "$CONFIG_PATH" "$HOME/Library/Application Support/proofd/config.toml"; do
@@ -181,37 +167,27 @@ main() {
     echo "Installed $(with_tilde "$APP_PATH") and the proofd command in $(with_tilde "$(dirname "$CLI_LINK")")."
 
     "$LSREGISTER" -f "$APP_PATH"
+    # Version 1.0.0 and older had an item in the Services menu.
     /System/Library/CoreServices/pbs -update
 
     [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] ||
         echo "Add ~/.local/bin to your PATH to run proofd in the terminal."
 
-    local had_service_settings=true
-    if ! service_has_settings; then
-        had_service_settings=false
-        turn_on_service
-    fi
-
     local agent_in_app="$APP_PATH/Contents/Resources/login-agent.plist" is_new_at_login=false
     if [[ -e "$agent_in_app" ]]; then
-        [[ -e "$LOGIN_AGENT" ]] || is_new_at_login=true
+        launchctl print "$(login_agent_label)" >/dev/null 2>&1 || is_new_at_login=true
         if ! start_at_login "$agent_in_app"; then
             is_new_at_login=false
-            echo "proofd couldn't start in the background. Allow it in System Settings > General > Login Items."
+            echo "proofd couldn't start in the background. Allow it in System Settings > General > Login Items,"
+            echo "then run this installer again."
         fi
     fi
 
     set_up_model
 
-    echo
     if "$is_new_at_login"; then
+        echo
         echo "To proofread, select text, hold Command, and press C twice. Check the changes, then press V."
-    fi
-    if "$had_service_settings"; then
-        echo "Kept your settings for the Proofread Clipboard service."
-    else
-        echo "To proofread text you already copied, press Control-Shift-Period. Restart open apps first."
-        echo "To change this shortcut, go to System Settings > Keyboard > Keyboard Shortcuts > Services."
     fi
 }
 

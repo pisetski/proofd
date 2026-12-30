@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds proofd.app (into $1, default .): the Objective-C Services host and the
+# Builds proofd.app (into $1, default .): the Objective-C host and the
 # Rust proofd it runs, both in Contents/MacOS.
 
 APP_NAME="proofd.app"

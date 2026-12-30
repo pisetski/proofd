@@ -6,12 +6,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithClipboard:(NSPasteboard *)clipboard;
 
-- (void)proofreadClipboardService:(NSPasteboard *)pasteboard
-                         userData:(nullable NSString *)userData
-                            error:(NSString *_Nullable *_Nullable)error;
-
 - (void)proofreadDoubleCopy;
 
+@property (nonatomic) NSTimeInterval longestRun;
 @property (readonly) NSInteger changeCountOfRevision;
 
 @end

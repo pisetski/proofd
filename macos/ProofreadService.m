@@ -14,78 +14,55 @@ static NSPasteboardType const kWebCustomFormatsType = @"org.w3.web-custom-format
 // The convention password managers follow: https://nspasteboard.org
 static NSPasteboardType const kConcealedType = @"org.nspasteboard.ConcealedType";
 
-static NSTimeInterval secondsToProofread(void) {
-    NSArray *services = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSServices"];
-    return [[services.firstObject objectForKey:@"NSTimeout"] doubleValue] / 1000;
-}
+static const NSTimeInterval kLongestRun = 30;
 
 static double millisecondsSince(NSDate *start) {
     return -[start timeIntervalSinceNow] * 1000;
 }
 
-@interface ProofreadFailure : NSObject
-@property (readonly) NSString *pillReason;
-@property (readonly) NSString *serviceError;
-@end
-
-@implementation ProofreadFailure
-
-+ (instancetype)failureWithPillReason:(NSString *)pillReason serviceError:(NSString *)serviceError {
-    ProofreadFailure *failure = [[self alloc] init];
-    failure->_pillReason = pillReason;
-    failure->_serviceError = serviceError;
-    return failure;
-}
-
-@end
-
-static NSString *revisedByBundledProofd(NSString *text, ProofreadFailure **failure) {
+static NSString *revisedByBundledProofd(NSString *text, NSTimeInterval longestRun, NSString **failure) {
     NSString *proofdPath = [[NSBundle mainBundle] pathForAuxiliaryExecutable:@"proofd"];
     if (!proofdPath) {
         serviceLog(@"proofd binary missing from %@", [[NSBundle mainBundle] bundlePath]);
-        *failure = [ProofreadFailure failureWithPillReason:@"Reinstall proofd"
-                                       serviceError:@"proofd binary missing from proofd.app; reinstall it"];
+        *failure = @"Reinstall proofd";
         return nil;
     }
 
     ProofdProcess *proofd = [[ProofdProcess alloc] initWithExecutable:proofdPath];
     NSDate *started = [NSDate date];
-    NSDate *deadline = [started dateByAddingTimeInterval:secondsToProofread()];
+    NSDate *deadline = [started dateByAddingTimeInterval:longestRun];
     NSError *launchError = nil;
     if (![proofd launchWithInput:text error:&launchError]) {
         serviceLog(@"proofd failed to launch: %@", launchError);
-        NSString *serviceError = [NSString stringWithFormat:@"proofd failed to launch: %@", launchError.localizedDescription];
-        *failure = [ProofreadFailure failureWithPillReason:@"Reinstall proofd" serviceError:serviceError];
+        *failure = @"Reinstall proofd";
         return nil;
     }
 
     if (![proofd spinRunLoopUntilExitOr:deadline]) {
         [proofd terminateThenKillAfterGrace];
         serviceLog(@"proofd took too long and was stopped after %.0fms", millisecondsSince(started));
-        *failure = [ProofreadFailure failureWithPillReason:@"Timed out" serviceError:@"proofd took too long"];
+        *failure = @"Timed out";
         return nil;
     }
     if (proofd.exitStatus != 0) serviceLog(@"proofd exited %ld after %.0fms", proofd.exitStatus, millisecondsSince(started));
 
     if (![proofd waitForOutputPipesToCloseBy:deadline]) {
         serviceLog(@"proofd exited but its output pipes stayed open");
-        *failure = [ProofreadFailure failureWithPillReason:kGenericFailureReason serviceError:@"proofd output never finished"];
+        *failure = kGenericFailureReason;
         return nil;
     }
 
     NSString *errorText = proofd.errorText;
     if (errorText.length > 0) serviceLog(@"proofd stderr:\n%@", errorText);
     if (proofd.exitStatus != 0) {
-        NSString *detail = errorText.length > 0 ? errorText : @"unknown error";
-        NSString *serviceError = [NSString stringWithFormat:@"proofd failed (exit %ld): %@", proofd.exitStatus, detail];
-        *failure = [ProofreadFailure failureWithPillReason:pillReasonForExitStatus(proofd.exitStatus) serviceError:serviceError];
+        *failure = pillReasonForExitStatus(proofd.exitStatus);
         return nil;
     }
 
     NSString *revised = proofd.outputText;
     if (!revised) {
         serviceLog(@"Failed to read proofd output");
-        *failure = [ProofreadFailure failureWithPillReason:kGenericFailureReason serviceError:@"Failed to read proofd output"];
+        *failure = kGenericFailureReason;
     }
     return revised;
 }
@@ -104,11 +81,6 @@ static BOOL holdsAnotherAppsFormat(NSPasteboard *clipboard) {
         if ([type rangeOfString:pattern options:NSRegularExpressionSearch].location != NSNotFound) return YES;
     }
     return NO;
-}
-
-// macOS brings proofd to the front for a service that returns nothing, so ⌘V would miss the app in use.
-static void giveFocusBack(void) {
-    [[[NSWorkspace sharedWorkspace] menuBarOwningApplication] activateWithOptions:0];
 }
 
 static BOOL rtfHasTag(NSString *tag, NSPasteboard *clipboard) {
@@ -143,18 +115,10 @@ static id<CopiedMessage> copiedMessageOn(NSPasteboard *clipboard) {
     return [SlackMessage messageOnPasteboard:clipboard] ?: [HtmlMessage messageOnPasteboard:clipboard];
 }
 
-static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
-    if ([clipboard.types containsObject:kConcealedType]) {
-        return [ProofreadFailure failureWithPillReason:@"Contains a password"
-                                          serviceError:@"The clipboard holds text its app marked as secret"];
-    }
-    if ([clipboard.types containsObject:NSPasteboardTypeFileURL]) {
-        return [ProofreadFailure failureWithPillReason:@"No text copied" serviceError:@"The clipboard holds a file"];
-    }
+static NSString *refusalToRead(NSPasteboard *clipboard) {
+    if ([clipboard.types containsObject:kConcealedType]) return @"Contains a password";
     // macOS 15.4 and later can let an app see what types were copied but not read them.
-    if ([clipboard.types containsObject:NSPasteboardTypeString] && ![clipboard dataForType:NSPasteboardTypeString]) {
-        return [ProofreadFailure failureWithPillReason:@"Can't read clipboard" serviceError:@"macOS denied access to the clipboard"];
-    }
+    if (![clipboard dataForType:NSPasteboardTypeString]) return @"Can't read clipboard";
     return nil;
 }
 
@@ -170,29 +134,21 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
 - (instancetype)initWithClipboard:(NSPasteboard *)clipboard {
     if (!(self = [super init])) return nil;
     _clipboard = clipboard;
+    _longestRun = kLongestRun;
     return self;
-}
-
-- (void)proofreadClipboardService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
-    giveFocusBack();
-    NSString *serviceError = [self proofreadClipboard];
-    if (error && serviceError) *error = serviceError;
 }
 
 - (void)proofreadDoubleCopy {
     NSArray<NSPasteboardType> *types = _clipboard.types;
     BOOL holdsText = [types containsObject:NSPasteboardTypeString] && ![types containsObject:NSPasteboardTypeFileURL];
-    if (holdsText && !_isProofreading) [self proofreadClipboard];
-}
+    if (!holdsText || _isProofreading) return;
 
-- (NSString *)proofreadClipboard {
-    BOOL wasProofreading = _isProofreading;
     _isProofreading = YES;
     CursorBusyIndicator *busyIndicator = [[CursorBusyIndicator alloc] init];
-    ProofreadFailure *failure = nil;
+    NSString *failure = nil;
     NSArray<Stretch *> *review = nil;
     NSDictionary<NSPasteboardType, NSData *> *fixed = [self fixedClipboardWithReview:&review orFailure:&failure];
-    _isProofreading = wasProofreading;
+    _isProofreading = NO;
     if (fixed) {
         [_clipboard clearContents];
         [fixed enumerateKeysAndObjectsUsingBlock:^(NSPasteboardType type, NSData *data, BOOL *stop) {
@@ -200,15 +156,15 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
         }];
         _changeCountOfRevision = _clipboard.changeCount;
         [busyIndicator finishWithReview:review];
-        return nil;
+    } else if (failure) {
+        [busyIndicator finishWithFailure:failure];
+    } else {
+        [busyIndicator finishWithNoChanges];
     }
-    if (failure) [busyIndicator finishWithFailure:failure.pillReason];
-    else [busyIndicator finishWithNoChanges];
-    return failure ? failure.serviceError : @"Nothing to fix";
 }
 
 - (NSDictionary<NSPasteboardType, NSData *> *)fixedClipboardWithReview:(NSArray<Stretch *> **)review
-                                                             orFailure:(ProofreadFailure **)failure {
+                                                             orFailure:(NSString **)failure {
     NSInteger copied = _clipboard.changeCount;
     if ((*failure = refusalToRead(_clipboard))) return nil;
 
@@ -218,41 +174,40 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
     NSString *plain = [_clipboard stringForType:NSPasteboardTypeString];
     BOOL holdsAPicture = isRich && (marksAnAttachment(plain) || rtfHoldsAPicture(_clipboard) || rtfLeavesOutAnAttachment(_clipboard));
     id<CopiedMessage> message = isRich ? [RichMessage messageOnPasteboard:_clipboard] : isUnsupported ? nil : copiedMessageOn(_clipboard);
-    BOOL holdsText = [_clipboard.types containsObject:NSPasteboardTypeString];
-    BOOL holdsAnotherFormat = holdsText && holdsAnotherAppsFormat(_clipboard);
+    BOOL holdsAnotherFormat = holdsAnotherAppsFormat(_clipboard);
     BOOL holdsMore = holdsAnyOf(@[NSPasteboardTypeHTML, kChromiumCustomDataType], _clipboard) || holdsAnotherFormat;
     if (!holdsAPicture && ((isRich && (holdsAnotherFormat || rtfHoldsMoreThanText(_clipboard))) || (!message && (isUnsupported || holdsMore)))) {
         serviceLog(@"Unsupported clipboard format: %@", [_clipboard.types componentsJoinedByString:@", "]);
-        *failure = [ProofreadFailure failureWithPillReason:@"Unsupported format" serviceError:@"proofd can't keep the formatting"];
+        *failure = @"Unsupported format";
         return nil;
     }
     if (holdsAPicture || (!message && marksAnAttachment(plain))) {
-        *failure = [ProofreadFailure failureWithPillReason:@"Contains an image or emoji" serviceError:@"The clipboard holds an image"];
+        *failure = @"Contains an image or emoji";
         return nil;
     }
     NSString *text = message ? message.text : plain;
     if ([text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length == 0) {
-        *failure = [ProofreadFailure failureWithPillReason:@"No text copied" serviceError:@"No text to proofread"];
+        *failure = @"No text copied";
         return nil;
     }
 
     if (text.length > kMostCharacters) {
-        *failure = [ProofreadFailure failureWithPillReason:pillReasonForExitStatus(81) serviceError:@"The clipboard holds too much text"];
+        *failure = pillReasonForExitStatus(81);
         return nil;
     }
 
-    NSString *reply = revisedByBundledProofd(text, failure);
+    NSString *reply = revisedByBundledProofd(text, _longestRun, failure);
     if (!reply) return nil;
     NSString *revised = message ? [message textRevisedTo:reply] : reply;
     if (!revised) {
         serviceLog(@"The reply changed a link, a mention, an emoji, or code");
-        *failure = [ProofreadFailure failureWithPillReason:@"Unexpected reply" serviceError:@"The reply changed more than text"];
+        *failure = @"Unexpected reply";
         return nil;
     }
     NSString *original = message ? message.originalText : text;
     if ([revised isEqualToString:original]) return nil;
     if (_clipboard.changeCount != copied) {
-        *failure = [ProofreadFailure failureWithPillReason:@"Clipboard changed" serviceError:@"Something else was copied"];
+        *failure = @"Clipboard changed";
         return nil;
     }
     *review = stretchesBetween(original, revised);

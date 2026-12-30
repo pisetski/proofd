@@ -7,7 +7,7 @@ description = "Proofreads text from stdin; the engine of the proofd macOS app"
 license = "GPL-3.0-only"
 repository = "https://github.com/pisetski/proofd"
 readme = "README.md"
-keywords = ["macos", "proofreading", "grammar", "llm", "services"]
+keywords = ["macos", "proofreading", "grammar", "llm", "clipboard"]
 categories = ["command-line-utilities", "text-processing"]
 
 [[bin]]

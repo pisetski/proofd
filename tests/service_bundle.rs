@@ -42,13 +42,6 @@ fn string<'a>(dict: &'a Dictionary, key: &str) -> &'a str {
         .unwrap_or_else(|| panic!("missing string key {key}"))
 }
 
-fn service() -> Dictionary {
-    let info = info_plist();
-    let services = info.get("NSServices").and_then(Value::as_array).unwrap();
-    assert_eq!(services.len(), 1, "{services:?}");
-    services[0].as_dictionary().unwrap().clone()
-}
-
 #[test]
 fn the_app_is_signed_and_starts_a_host_that_is_in_it() {
     let info = info_plist();
@@ -106,12 +99,8 @@ fn the_app_contains_a_working_proofd_of_its_own_version() {
 }
 
 #[test]
-fn the_service_is_in_the_menu_even_when_no_text_is_selected() {
-    let service = service();
-
-    assert!(!service.contains_key("NSSendTypes"));
-    assert!(!service.contains_key("NSReturnTypes"));
-    assert!(service.contains_key("NSRequiredContext"));
+fn copying_twice_is_the_only_way_to_proofread() {
+    assert!(!info_plist().contains_key("NSServices"));
 }
 
 #[test]
@@ -131,30 +120,4 @@ fn the_app_contains_the_agent_that_starts_it_at_login() {
     assert_eq!(host, Some(expected.as_str()));
     let keep_alive = agent["KeepAlive"].as_dictionary().expect("KeepAlive");
     assert_eq!(keep_alive["Crashed"].as_boolean(), Some(true));
-}
-
-#[test]
-fn installer_turns_on_the_service_by_the_name_macos_gives_it() {
-    let installer = std::fs::read_to_string(repo_file("contrib/install.sh")).unwrap();
-    let definitions = installer
-        .trim_end()
-        .strip_suffix("main \"$@\"")
-        .expect("install.sh ends by running main");
-
-    let out = Command::new("bash")
-        .arg("-c")
-        .arg(format!("{definitions}\nprintf %s \"$SERVICE\""))
-        .output()
-        .unwrap();
-
-    assert_succeeded(&out);
-    let service = service();
-    let menu_item = service["NSMenuItem"].as_dictionary().unwrap();
-    let name = format!(
-        "{} - {} - {}",
-        string(&info_plist(), "CFBundleIdentifier"),
-        string(menu_item, "default"),
-        string(&service, "NSMessage"),
-    );
-    assert_eq!(String::from_utf8_lossy(&out.stdout), name);
 }

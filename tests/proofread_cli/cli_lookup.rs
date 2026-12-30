@@ -8,7 +8,7 @@ pub fn node_stub_answering(reply: &str) -> String {
 pub const CLI_NEEDING_NODE_BESIDE_IT: &str = "#!/usr/bin/env node\n";
 
 #[test]
-fn a_cli_started_from_the_services_menu_finds_the_node_beside_it() {
+fn a_cli_started_by_the_host_finds_the_node_beside_it() {
     let home = FakeHome::with_config("");
     let bin = home.path("npm/bin");
     write_executable(bin.join("claude"), CLI_NEEDING_NODE_BESIDE_IT);

@@ -7,21 +7,11 @@ fn macos_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("macos")
 }
 
-fn info_plist() -> String {
-    std::fs::read_to_string(macos_dir().join("Info.plist")).unwrap()
-}
-
-fn info_plist_with_a_short_timeout() -> String {
-    let shortened = info_plist().replace("<string>30000</string>", "<string>5000</string>");
-    assert_ne!(shortened, info_plist(), "NSTimeout is no longer 30000");
-    shortened
-}
-
 fn compile_and_run_objc_test(sources: &[&str], test: &str) {
-    compile_and_run_objc_test_with(sources, test, &info_plist(), &[]);
+    compile_and_run_objc_test_with(sources, test, &[]);
 }
 
-fn compile_and_run_objc_test_with(sources: &[&str], test: &str, info_plist: &str, args: &[&str]) {
+fn compile_and_run_objc_test_with(sources: &[&str], test: &str, args: &[&str]) {
     let macos = macos_dir();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join(test);
@@ -48,14 +38,7 @@ fn compile_and_run_objc_test_with(sources: &[&str], test: &str, info_plist: &str
         String::from_utf8_lossy(&compiled.stderr)
     );
 
-    // NSBundle reads the one beside the binary, once, as the binary starts.
-    let info_plist_path = dir.path().join("Info.plist");
-    std::fs::write(&info_plist_path, info_plist).unwrap();
-    let run = Command::new(&binary)
-        .arg(&info_plist_path)
-        .args(args)
-        .output()
-        .unwrap();
+    let run = Command::new(&binary).args(args).output().unwrap();
     assert!(
         run.status.success(),
         "{}",
@@ -91,7 +74,6 @@ fn a_review_card_shows_its_text_from_right_to_left() {
     compile_and_run_objc_test_with(
         &CARD_SOURCES,
         "review_view_test",
-        &info_plist(),
         &[
             "-AppleTextDirection",
             "YES",
@@ -180,17 +162,7 @@ fn service_leaves_the_clipboard_alone_unless_it_has_a_fix() {
 }
 
 #[test]
-fn service_stops_a_proofd_that_takes_too_long() {
-    compile_and_run_objc_test_with(
-        &SERVICE_SOURCES,
-        "proofread_service_test",
-        &info_plist_with_a_short_timeout(),
-        &["--timeouts"],
-    );
-}
-
-#[test]
-fn the_host_registers_the_service_under_the_port_in_its_info_plist() {
+fn the_host_notices_a_double_copy_while_the_display_is_on() {
     let sources = [
         &SERVICE_SOURCES[..],
         &[

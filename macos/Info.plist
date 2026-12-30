@@ -24,23 +24,5 @@
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
-	<key>NSServices</key>
-	<array>
-		<dict>
-			<key>NSMenuItem</key>
-			<dict>
-				<key>default</key>
-				<string>Proofread Clipboard</string>
-			</dict>
-			<key>NSMessage</key>
-			<string>proofreadClipboardService</string>
-			<key>NSTimeout</key>
-			<string>30000</string>
-			<key>NSPortName</key>
-			<string>proofd</string>
-			<key>NSRequiredContext</key>
-			<dict/>
-		</dict>
-	</array>
 </dict>
 </plist>

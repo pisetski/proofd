@@ -142,7 +142,7 @@ fn the_config_is_found_in_each_folder_and_the_first_one_wins() {
 }
 
 #[test]
-fn the_services_menu_finds_the_config_without_xdg_config_home() {
+fn the_host_finds_the_config_without_xdg_config_home() {
     let home = home_without_a_config_folder();
     let config = home.path(".config/proofd/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();

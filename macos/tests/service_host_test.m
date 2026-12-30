@@ -4,10 +4,9 @@
 #import "Expect.h"
 #import <objc/runtime.h>
 
-static const int kSecondsToRegister = 10;
+static const int kSecondsToStart = 10;
 static const NSTimeInterval kLongerThanALook = 0.3;
 
-static NSString *expectedPortName;
 static NSUInteger looks;
 static NSInteger changeCount = 1;
 static KeyCounts keysSoFar;
@@ -77,31 +76,28 @@ static void expectNoLooksWhileTheDisplaySleeps(void) {
     expect(looksAfter(NSWorkspaceScreensDidSleepNotification) == 0, @"the host rests again, even after waking twice");
 }
 
-// Takes the place of AppKit's function, which would answer for the installed proofd on this Mac.
-void NSRegisterServicesProvider(id provider, NSServiceProviderName name) {
-    BOOL ok = [provider isKindOfClass:[ProofreadService class]] && [name isEqualToString:expectedPortName];
-    if (!ok) fprintf(stderr, "FAIL registered %s as %s\n", [provider description].UTF8String, name.UTF8String);
-    if (!ok) exit(1);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        holdCommandAndCountDoubleCopies();
-        expectOnlyTwoPressesToProofread();
-        expectNoLooksWhileTheDisplaySleeps();
-        exit(failures == 0 ? 0 : 1);
-    });
+static void testOnceTheHostHasStarted(void) {
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationDidFinishLaunchingNotification
+                                                      object:nil
+                                                       queue:nil
+                                                  usingBlock:^(NSNotification *notification) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            holdCommandAndCountDoubleCopies();
+            expectOnlyTwoPressesToProofread();
+            expectNoLooksWhileTheDisplaySleeps();
+            exit(failures == 0 ? 0 : 1);
+        });
+    }];
 }
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        expectedPortName = [NSDictionary dictionaryWithContentsOfFile:@(argv[1])][@"NSServices"][0][@"NSPortName"];
-        if (expectedPortName.length == 0) {
-            fprintf(stderr, "FAIL Info.plist names no NSPortName\n");
-            return 1;
-        }
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kSecondsToRegister * NSEC_PER_SEC), dispatch_get_global_queue(0, 0), ^{
-            fprintf(stderr, "FAIL the host registered no service\n");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kSecondsToStart * NSEC_PER_SEC), dispatch_get_global_queue(0, 0), ^{
+            fprintf(stderr, "FAIL the host never started\n");
             exit(1);
         });
         countLooksAtTheClipboard();
+        testOnceTheHostHasStarted();
         return hostMain(argc, argv);
     }
 }

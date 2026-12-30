@@ -5,11 +5,6 @@
 
 static const NSTimeInterval kCopyPollInterval = 0.05;
 
-static NSString *portNameFromInfoPlist(void) {
-    NSArray *services = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSServices"];
-    return [services.firstObject objectForKey:@"NSPortName"];
-}
-
 @interface AppDelegate : NSObject <NSApplicationDelegate>
 @end
 
@@ -22,8 +17,6 @@ static NSString *portNameFromInfoPlist(void) {
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     _service = [[ProofreadService alloc] init];
-    NSRegisterServicesProvider(_service, portNameFromInfoPlist());
-
     _copies = [[DoubleCopy alloc] initWithChangeCount:[NSPasteboard generalPasteboard].changeCount];
     NSNotificationCenter *workspace = [[NSWorkspace sharedWorkspace] notificationCenter];
     [workspace addObserver:self selector:@selector(stopWatchingForCopies) name:NSWorkspaceScreensDidSleepNotification object:nil];

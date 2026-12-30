@@ -7,7 +7,7 @@ pub fn resolve_cli(configured_bin: Option<&str>, name: &str) -> Result<PathBuf, 
         return resolve_configured(configured);
     }
     find_on_path(name)
-        // The Services host runs with a minimal PATH that misses Homebrew and ~/.local/bin.
+        // The host runs with a minimal PATH that misses Homebrew and ~/.local/bin.
         .or_else(|| find_in(common_install_dirs(), name))
         .ok_or_else(|| {
             let install_dirs: Vec<String> = common_install_dirs()

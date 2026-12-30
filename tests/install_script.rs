@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
-const SERVICE: &str = "io.github.pisetski.proofd - Proofread Clipboard - proofreadClipboardService";
 const INSTALLER: &str = include_str!("../contrib/install.sh");
 const ANSWER_EACH_PROMPT: &str = r#"
 set timeout 10
@@ -127,13 +126,7 @@ impl Installer {
             &format!(r#"case "$*" in "-fsSL {RELEASE_URL} -o "*) cp "$HOME/release.tar.gz" "$4" ;; *) exit 7 ;; esac"#),
         );
         installer.add_command("pkill", "exit 1");
-        installer.add_command("launchctl", r#"echo "$*" >> "$HOME/launchctl-calls""#);
-        installer.add_command(
-            "defaults",
-            r#"[ "$1" = write ] || exit 1
-mkdir -p "$HOME/service-settings"
-printf '%s' "$6" > "$HOME/service-settings/$5""#,
-        );
+        installer.launchd_lets_the_host_start();
         installer.add_executable(
             &format!("system/{LSREGISTER}"),
             "#!/bin/sh\n[ \"$1\" = -f ] && [ -d \"$2\" ] && echo \"$2\" > \"$HOME/registered-app\"\n",
@@ -145,20 +138,15 @@ printf '%s' "$6" > "$HOME/service-settings/$5""#,
         installer
     }
 
-    fn already_has_service_settings(&self) {
-        let write = std::fs::read_to_string(self.path("bin/defaults")).unwrap();
+    fn launchd_lets_the_host_start(&self) {
         self.add_command(
-            "defaults",
-            &format!("if [ \"$1\" = read ]; then\necho '\"{SERVICE}\" = {{}}'\nexit\nfi\n{write}"),
+            "launchctl",
+            r#"case "$1" in
+    print) [ -e "$HOME/host-started" ] ;;
+    bootstrap) touch "$HOME/host-started" ;;
+esac || exit 113
+[ "$1" = print ] || echo "$*" >> "$HOME/launchctl-calls""#,
         );
-    }
-
-    fn service_settings(&self) -> Option<plist::Dictionary> {
-        let settings = std::fs::read_to_string(self.path("service-settings").join(SERVICE)).ok()?;
-        let xml = format!("<plist version=\"1.0\">{settings}</plist>");
-        plist::Value::from_reader_xml(xml.as_bytes())
-            .unwrap()
-            .into_dictionary()
     }
 
     fn install(&self) -> Output {
@@ -292,7 +280,7 @@ fn an_existing_config_is_kept_without_asking() {
 }
 
 #[test]
-fn a_config_the_services_menu_cannot_see_does_not_count() {
+fn a_config_the_app_cannot_see_does_not_count() {
     let installer = Installer::new();
     let terminal_only = installer.path("xdg/proofd/config.toml");
     std::fs::create_dir_all(terminal_only.parent().unwrap()).unwrap();
@@ -419,7 +407,7 @@ fn a_missing_cli_is_reported() {
 }
 
 #[test]
-fn a_fresh_install_adds_the_app_its_command_and_the_service() {
+fn a_fresh_install_adds_the_app_and_its_command() {
     let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
 
     let out = installer.install();
@@ -434,34 +422,11 @@ fn a_fresh_install_adds_the_app_its_command_and_the_service() {
         std::fs::read_to_string(installer.path("registered-app")).unwrap(),
         format!("{}\n", app.display())
     );
-    assert!(installer.path("services-updated").exists());
 }
 
 #[test]
-fn a_fresh_install_turns_on_the_service_in_every_menu_with_its_shortcut() {
-    let installer = Installer::with_release(&[(PLIST_IN_APP, NEW_PLIST)]);
-
-    let out = installer.install();
-
-    let settings = installer.service_settings().expect(SERVICE);
-    let menus = settings["presentation_modes"].as_dictionary().unwrap();
-    for (switches, key) in [
-        (&settings, "enabled_context_menu"),
-        (&settings, "enabled_services_menu"),
-        (menus, "ContextMenu"),
-        (menus, "ServicesMenu"),
-    ] {
-        assert_eq!(switches[key].as_boolean(), Some(true), "{key}");
-    }
-    assert_eq!(settings["key_equivalent"].as_string(), Some("^$."));
-    let output = String::from_utf8_lossy(&out.stdout);
-    assert!(output.contains("Control-Shift-Period"), "{output}");
-}
-
-#[test]
-fn an_update_replaces_the_whole_app_and_keeps_the_service_settings() {
+fn an_update_replaces_the_whole_app() {
     let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
-    installer.already_has_service_settings();
     let left_from_old_version = "Applications/proofd.app/Contents/old-file";
     installer.add_executable(left_from_old_version, "");
 
@@ -475,9 +440,10 @@ fn an_update_replaces_the_whole_app_and_keeps_the_service_settings() {
             .join(PROOFD_IN_APP)
             .exists()
     );
-    assert!(installer.service_settings().is_none());
-    let output = String::from_utf8_lossy(&out.stdout);
-    assert!(!output.contains("Control-Shift-Period"), "{output}");
+    assert!(
+        installer.path("services-updated").exists(),
+        "the Services menu still has the item of an older version"
+    );
 }
 
 #[test]
@@ -524,10 +490,16 @@ fn an_agent_that_cannot_start_does_not_stop_the_installer() {
     let out = installer.install();
 
     assert!(out.status.success(), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stdout).contains("Login Items"),
-        "{out:?}"
-    );
+    let output = String::from_utf8_lossy(&out.stdout);
+    assert!(output.contains("Login Items"), "{output}");
+    assert!(output.contains("run this installer again"), "{output}");
+    assert!(!output.contains("press C twice"), "{output}");
+
+    installer.launchd_lets_the_host_start();
+    let again = installer.install();
+
+    let output = String::from_utf8_lossy(&again.stdout);
+    assert!(output.contains("press C twice"), "{output}");
 }
 
 #[test]
