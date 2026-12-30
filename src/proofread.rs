@@ -1,6 +1,6 @@
 use crate::config::Config;
 use crate::fence::strip_wrapping_fence;
-use crate::line_breaks::{with_line_breaks_of, with_plain_line_breaks};
+use crate::line_breaks::{with_line_ends_of, with_plain_line_breaks};
 use crate::prompt::ProofreadPrompt;
 use crate::providers::{Provider, ProviderError};
 use crate::revision_check::looks_like_revision_of;
@@ -58,7 +58,7 @@ pub async fn proofread_text<P: Provider>(
     if !keeps_code_and_addresses(&text, revision) {
         return Err(ProofreadError::ChangedCodeOrAddress);
     }
-    let revision = with_line_breaks_of(original.trim(), revision);
+    let revision = with_line_ends_of(original.trim(), revision);
     Ok(with_whitespace_edges_of(original, &revision))
 }
 
@@ -184,6 +184,21 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(revised, "    - fixed item\n");
+    }
+
+    #[tokio::test]
+    async fn keeps_the_originals_spaces_at_the_ends_of_lines() {
+        for (original, reply, wanted) in [
+            ("Best,\nTom", "Best,  \nTom", "Best,\nTom"),
+            ("Bst,  \nTom", "Best,\nTom", "Best,  \nTom"),
+            ("helo\n \nTom", "hello  \n\nTom", "hello\n \nTom"),
+            ("helo\r\nTom", "hello\t\nTom", "hello\r\nTom"),
+        ] {
+            let revised = proofread_text(original, &test_config(), &EchoProvider(reply.into()))
+                .await
+                .unwrap();
+            assert_eq!(revised, wanted);
+        }
     }
 
     #[tokio::test]
