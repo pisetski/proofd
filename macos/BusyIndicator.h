@@ -4,7 +4,6 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @interface CursorBusyIndicator : NSObject
-- (void)finishWithSuccess;
 - (void)finishWithNoChanges;
 - (void)finishWithFailure:(NSString *)reason;
 - (void)finishWithReview:(NSArray<Stretch *> *)review;

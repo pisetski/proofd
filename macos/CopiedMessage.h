@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Longer than any model can proofread before the service times out.
+// Longer than any model can proofread in time.
 static const NSUInteger kMostCharacters = 100000;
 
 @protocol CopiedMessage <NSObject>

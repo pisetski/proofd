@@ -17,7 +17,7 @@ body:
     id: app
     attributes:
       label: App
-      description: Where you selected the text, or "terminal"
+      description: Where you copied the text, or "terminal"
       placeholder: Notes
     validations:
       required: true

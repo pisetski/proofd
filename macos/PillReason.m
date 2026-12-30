@@ -5,8 +5,8 @@ NSString *const kGenericFailureReason = @"Proofread failed";
 // The statuses come from Failure::exit_status in src/main.rs.
 NSString *pillReasonForExitStatus(long status) {
     switch (status) {
-        case 80: return @"No text selected";
-        case 81: return @"Selection too long";
+        case 80: return @"No text copied";
+        case 81: return @"Text too long";
         case 82: return @"Check proofd config";
         case 83: return @"Timed out";
         case 84: return @"Can't start provider";

@@ -21,5 +21,5 @@ model = "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
 
 # Optional
 # provider_bin = "~/bin/claude"  # only if proofd can't find the CLI
-# timeout_secs = 25              # up to 600; the Services menu stops at about 30
-# max_input_chars = 4000         # up to 50000; longer selections are refused
+# timeout_secs = 25              # up to 600; the app stops at 30
+# max_input_chars = 4000         # up to 50000; longer texts are refused

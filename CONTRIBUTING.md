@@ -9,7 +9,7 @@ Before you write a large change or a new feature, open an issue or a
 
 ## What fits
 
-proofd fixes errors in selected text and changes nothing else. Changes that make it
+proofd fixes errors in the text you copy and changes nothing else. Changes that make it
 more accurate, faster, or work in more apps fit well. These don't:
 
 - translating, rewriting, or changing the tone

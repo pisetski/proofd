@@ -16,7 +16,7 @@ fn passes_input_to_provider_and_prints_only_revised_text() {
     let received = std::fs::read_to_string(home.path("stdin.txt")).unwrap();
     assert!(
         received.contains("this are a sentense"),
-        "provider never received the selection: {received:?}"
+        "provider never received the text: {received:?}"
     );
 }
 
@@ -135,7 +135,7 @@ fn version_flag_prints_version() {
 }
 
 #[test]
-fn the_selection_and_the_result_never_reach_stderr_or_world_readable_argv() {
+fn the_text_and_the_result_never_reach_stderr_or_world_readable_argv() {
     let marker = "kiwi4921";
     let result = format!("My PIN is {marker}.");
     for provider in ["claude", "codex", "opencode"] {
@@ -206,12 +206,12 @@ fn every_proofd_error_gets_its_own_failure_pill() {
         (
             FakeHome::with_config("max_input_chars = 3"),
             "some text",
-            "Selection too long",
+            "Text too long",
         ),
         (
             FakeHome::with_claude_stub("touch \"$HOME/called\""),
             "  \n ",
-            "No text selected",
+            "No text copied",
         ),
         (
             FakeHome::with_claude_stub("cat >/dev/null\necho '   '"),

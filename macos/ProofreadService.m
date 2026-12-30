@@ -4,25 +4,19 @@
 #import "PillReason.h"
 #import "HtmlMessage.h"
 #import "ProofdProcess.h"
-#import "Restyle.h"
 #import "RichMessage.h"
-#import "Selection.h"
 #import "ServiceLog.h"
 #import "SlackMessage.h"
 
-static const NSTimeInterval kDefaultServicesTimeout = 30;
-static const NSTimeInterval kServicesTimeoutMargin = 1;
-static NSString *const kAttachmentPillReason = @"Contains an image or emoji";
 static NSPasteboardType const kSafariCustomDataType = @"com.apple.WebKit.custom-pasteboard-data";
 static NSPasteboardType const kFirefoxCustomDataType = @"org.mozilla.custom-clipdata";
 static NSPasteboardType const kWebCustomFormatsType = @"org.w3.web-custom-format.map";
 // The convention password managers follow: https://nspasteboard.org
 static NSPasteboardType const kConcealedType = @"org.nspasteboard.ConcealedType";
 
-static NSTimeInterval servicesTimeoutFromInfoPlist(void) {
+static NSTimeInterval secondsToProofread(void) {
     NSArray *services = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSServices"];
-    id milliseconds = [services.firstObject objectForKey:@"NSTimeout"];
-    return milliseconds ? [milliseconds doubleValue] / 1000 : kDefaultServicesTimeout;
+    return [[services.firstObject objectForKey:@"NSTimeout"] doubleValue] / 1000;
 }
 
 static double millisecondsSince(NSDate *start) {
@@ -56,7 +50,7 @@ static NSString *revisedByBundledProofd(NSString *text, ProofreadFailure **failu
 
     ProofdProcess *proofd = [[ProofdProcess alloc] initWithExecutable:proofdPath];
     NSDate *started = [NSDate date];
-    NSDate *deadline = [started dateByAddingTimeInterval:servicesTimeoutFromInfoPlist() - kServicesTimeoutMargin];
+    NSDate *deadline = [started dateByAddingTimeInterval:secondsToProofread()];
     NSError *launchError = nil;
     if (![proofd launchWithInput:text error:&launchError]) {
         serviceLog(@"proofd failed to launch: %@", launchError);
@@ -67,9 +61,8 @@ static NSString *revisedByBundledProofd(NSString *text, ProofreadFailure **failu
 
     if (![proofd spinRunLoopUntilExitOr:deadline]) {
         [proofd terminateThenKillAfterGrace];
-        serviceLog(@"proofd stopped after %.0fms: the calling app stops waiting at the services timeout",
-                   millisecondsSince(started));
-        *failure = [ProofreadFailure failureWithPillReason:@"Timed out" serviceError:@"proofd took longer than the services timeout"];
+        serviceLog(@"proofd took too long and was stopped after %.0fms", millisecondsSince(started));
+        *failure = [ProofreadFailure failureWithPillReason:@"Timed out" serviceError:@"proofd took too long"];
         return nil;
     }
     if (proofd.exitStatus != 0) serviceLog(@"proofd exited %ld after %.0fms", proofd.exitStatus, millisecondsSince(started));
@@ -97,33 +90,12 @@ static NSString *revisedByBundledProofd(NSString *text, ProofreadFailure **failu
     return revised;
 }
 
-static Selection *selectionOnPasteboard(NSPasteboard *pasteboard) {
-    NSData *rtf = [pasteboard dataForType:NSPasteboardTypeRTF];
-    NSAttributedString *richCopy = rtf ? [[NSAttributedString alloc] initWithRTF:rtf documentAttributes:nil] : nil;
-    Selection *selection = [Selection selectionWithPlainCopy:[pasteboard stringForType:NSPasteboardTypeString]
-                                                    richCopy:richCopy];
-    return selection.text.length > 0 ? selection : nil;
-}
-
-static void writeRevision(NSPasteboard *pasteboard, NSString *revised, NSAttributedString *styledOriginal) {
-    NSData *restyledRTF = styledOriginal ? rtfOf(revisedTextStyledLike(styledOriginal, revised)) : nil;
-    if (restyledRTF) {
-        [pasteboard declareTypes:@[NSPasteboardTypeRTF, NSPasteboardTypeString] owner:nil];
-        [pasteboard setData:restyledRTF forType:NSPasteboardTypeRTF];
-    } else {
-        [pasteboard declareTypes:@[NSPasteboardTypeString] owner:nil];
-    }
-    [pasteboard setString:revised forType:NSPasteboardTypeString];
-}
-
-// Even after an error the app pastes back what is on the pasteboard: its own copy, without images and some styles.
-static void keepSelection(NSPasteboard *pasteboard, NSString **error, NSString *reason) {
-    [pasteboard clearContents];
-    if (error) *error = reason;
-}
-
 static BOOL holdsAnyOf(NSArray<NSPasteboardType> *types, NSPasteboard *clipboard) {
     return [clipboard availableTypeFromArray:types] != nil;
+}
+
+static BOOL marksAnAttachment(NSString *text) {
+    return [text containsString:[NSString stringWithFormat:@"%C", (unichar)NSAttachmentCharacter]];
 }
 
 static BOOL holdsAnotherAppsFormat(NSPasteboard *clipboard) {
@@ -201,44 +173,6 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
     return self;
 }
 
-- (void)proofreadService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
-    BOOL wasProofreading = _isProofreading;
-    _isProofreading = YES;
-    [self proofreadSelectionOn:pasteboard error:error];
-    _isProofreading = wasProofreading;
-}
-
-- (void)proofreadSelectionOn:(NSPasteboard *)pasteboard error:(NSString **)error {
-    Selection *selection = selectionOnPasteboard(pasteboard);
-    if (!selection) {
-        serviceLog(@"No text on pasteboard");
-        if (error) *error = @"No text to proofread";
-        return;
-    }
-
-    CursorBusyIndicator *busyIndicator = [[CursorBusyIndicator alloc] init];
-    if (selection.containsAttachment) {
-        [busyIndicator finishWithFailure:kAttachmentPillReason];
-        keepSelection(pasteboard, error, @"Selection contains an image or file, which proofreading would remove");
-        return;
-    }
-    ProofreadFailure *failure = nil;
-    NSString *revised = revisedByBundledProofd(selection.text, &failure);
-    if (!revised) {
-        [busyIndicator finishWithFailure:failure.pillReason];
-        keepSelection(pasteboard, error, failure.serviceError);
-        return;
-    }
-    if ([revised isEqualToString:selection.text]) {
-        [busyIndicator finishWithNoChanges];
-        keepSelection(pasteboard, error, @"Nothing to fix");
-        return;
-    }
-    [busyIndicator finishWithSuccess];
-
-    writeRevision(pasteboard, revised, selection.styledText);
-}
-
 - (void)proofreadClipboardService:(NSPasteboard *)pasteboard userData:(NSString *)userData error:(NSString **)error {
     giveFocusBack();
     NSString *serviceError = [self proofreadClipboard];
@@ -281,8 +215,8 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
     // Apps that write RTF also read it, and with the other formats gone they paste it. Slack and Teams write none.
     BOOL isRich = holdsAnyOf(@[NSPasteboardTypeRTF, NSPasteboardTypeRTFD], _clipboard);
     BOOL isUnsupported = isRich || holdsAnyOf(@[kSafariCustomDataType, kFirefoxCustomDataType, kWebCustomFormatsType], _clipboard);
-    Selection *copiedText = [Selection selectionWithPlainCopy:[_clipboard stringForType:NSPasteboardTypeString] richCopy:nil];
-    BOOL holdsAPicture = isRich && (copiedText.containsAttachment || rtfHoldsAPicture(_clipboard) || rtfLeavesOutAnAttachment(_clipboard));
+    NSString *plain = [_clipboard stringForType:NSPasteboardTypeString];
+    BOOL holdsAPicture = isRich && (marksAnAttachment(plain) || rtfHoldsAPicture(_clipboard) || rtfLeavesOutAnAttachment(_clipboard));
     id<CopiedMessage> message = isRich ? [RichMessage messageOnPasteboard:_clipboard] : isUnsupported ? nil : copiedMessageOn(_clipboard);
     BOOL holdsText = [_clipboard.types containsObject:NSPasteboardTypeString];
     BOOL holdsAnotherFormat = holdsText && holdsAnotherAppsFormat(_clipboard);
@@ -292,11 +226,11 @@ static ProofreadFailure *refusalToRead(NSPasteboard *clipboard) {
         *failure = [ProofreadFailure failureWithPillReason:@"Unsupported format" serviceError:@"proofd can't keep the formatting"];
         return nil;
     }
-    if (holdsAPicture || (!message && copiedText.containsAttachment)) {
-        *failure = [ProofreadFailure failureWithPillReason:kAttachmentPillReason serviceError:@"The clipboard holds an image"];
+    if (holdsAPicture || (!message && marksAnAttachment(plain))) {
+        *failure = [ProofreadFailure failureWithPillReason:@"Contains an image or emoji" serviceError:@"The clipboard holds an image"];
         return nil;
     }
-    NSString *text = message ? message.text : copiedText.text;
+    NSString *text = message ? message.text : plain;
     if ([text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].length == 0) {
         *failure = [ProofreadFailure failureWithPillReason:@"No text copied" serviceError:@"No text to proofread"];
         return nil;

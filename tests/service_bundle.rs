@@ -42,17 +42,11 @@ fn string<'a>(dict: &'a Dictionary, key: &str) -> &'a str {
         .unwrap_or_else(|| panic!("missing string key {key}"))
 }
 
-fn services() -> Vec<Dictionary> {
+fn service() -> Dictionary {
     let info = info_plist();
     let services = info.get("NSServices").and_then(Value::as_array).unwrap();
-    services
-        .iter()
-        .map(|service| service.as_dictionary().unwrap().clone())
-        .collect()
-}
-
-fn proofread_service() -> Dictionary {
-    services().remove(0)
+    assert_eq!(services.len(), 1, "{services:?}");
+    services[0].as_dictionary().unwrap().clone()
 }
 
 #[test]
@@ -112,27 +106,12 @@ fn the_app_contains_a_working_proofd_of_its_own_version() {
 }
 
 #[test]
-fn service_sends_and_returns_plain_and_rich_text() {
-    let service = proofread_service();
-    for key in ["NSSendTypes", "NSReturnTypes"] {
-        let types = service.get(key).and_then(Value::as_array).expect(key);
-        for wanted in ["NSStringPboardType", "NSRTFPboardType"] {
-            assert!(
-                types.iter().any(|t| t.as_string() == Some(wanted)),
-                "{key} must include {wanted}, got {types:?}"
-            );
-        }
-    }
-}
-
-#[test]
-fn the_clipboard_service_works_without_a_selection() {
-    let service = services().remove(1);
+fn the_service_is_in_the_menu_even_when_no_text_is_selected() {
+    let service = service();
 
     assert!(!service.contains_key("NSSendTypes"));
     assert!(!service.contains_key("NSReturnTypes"));
     assert!(service.contains_key("NSRequiredContext"));
-    assert_eq!(service["NSPortName"], proofread_service()["NSPortName"]);
 }
 
 #[test]
@@ -155,7 +134,7 @@ fn the_app_contains_the_agent_that_starts_it_at_login() {
 }
 
 #[test]
-fn installer_turns_on_the_services_by_the_names_macos_gives_them() {
+fn installer_turns_on_the_service_by_the_name_macos_gives_it() {
     let installer = std::fs::read_to_string(repo_file("contrib/install.sh")).unwrap();
     let definitions = installer
         .trim_end()
@@ -164,25 +143,18 @@ fn installer_turns_on_the_services_by_the_names_macos_gives_them() {
 
     let out = Command::new("bash")
         .arg("-c")
-        .arg(format!(
-            "{definitions}\nprintf '%s\\n' \"$SELECTION_SERVICE\" \"$CLIPBOARD_SERVICE\""
-        ))
+        .arg(format!("{definitions}\nprintf %s \"$SERVICE\""))
         .output()
         .unwrap();
 
     assert_succeeded(&out);
-    let bundle = info_plist();
-    let names: String = services()
-        .iter()
-        .map(|service| {
-            let menu_item = service["NSMenuItem"].as_dictionary().unwrap();
-            format!(
-                "{} - {} - {}\n",
-                string(&bundle, "CFBundleIdentifier"),
-                string(menu_item, "default"),
-                string(service, "NSMessage"),
-            )
-        })
-        .collect();
-    assert_eq!(String::from_utf8_lossy(&out.stdout), names);
+    let service = service();
+    let menu_item = service["NSMenuItem"].as_dictionary().unwrap();
+    let name = format!(
+        "{} - {} - {}",
+        string(&info_plist(), "CFBundleIdentifier"),
+        string(menu_item, "default"),
+        string(&service, "NSMessage"),
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), name);
 }

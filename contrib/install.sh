@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs proofd.app to ~/Applications, links its proofd CLI into ~/.local/bin,
-# starts it at login and turns on its services in the Services menu. Asks which model to use unless there is
-# a config already. Safe to re-run to update.
+# starts it at login and turns on its service in the Services menu. Asks which model to use
+# unless there is a config already. Safe to re-run to update.
 # Downloads the latest release, or builds this checkout when given --from-source.
 set -euo pipefail
 
@@ -9,8 +9,7 @@ APP_PATH="$HOME/Applications/proofd.app"
 CLI_LINK="$HOME/.local/bin/proofd"
 LOGIN_AGENT="$HOME/Library/LaunchAgents/io.github.pisetski.proofd.plist"
 RELEASE_URL="https://github.com/pisetski/proofd/releases/latest/download/proofd-$(uname -m).tar.gz"
-SELECTION_SERVICE="io.github.pisetski.proofd - Proofread Selection - proofreadService"
-CLIPBOARD_SERVICE="io.github.pisetski.proofd - Proofread Clipboard - proofreadClipboardService"
+SERVICE="io.github.pisetski.proofd - Proofread Clipboard - proofreadClipboardService"
 CONFIG_PATH="$HOME/.config/proofd/config.toml"
 LOCAL_SERVER="http://localhost:9931/v1"
 LOCAL_MODEL="unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
@@ -36,21 +35,16 @@ download_app() {
     mv "$download_dir/proofd.app" "$APP_PATH"
 }
 
-# The latest release can be older than this script.
-app_has_service() {
-    grep -qs "<string>$1</string>" "$APP_PATH/Contents/Info.plist"
-}
-
 service_has_settings() {
-    [[ "$(defaults read pbs NSServicesStatus 2>/dev/null)" == *"\"$1\""* ]]
+    [[ "$(defaults read pbs NSServicesStatus 2>/dev/null)" == *"\"$SERVICE\""* ]]
 }
 
 # System Settings keeps the same entry. macOS ignores it unless the switches are booleans or numbers.
 turn_on_service() {
-    defaults write pbs NSServicesStatus -dict-add "$1" '<dict>
+    defaults write pbs NSServicesStatus -dict-add "$SERVICE" '<dict>
         <key>enabled_context_menu</key><true/>
         <key>enabled_services_menu</key><true/>
-        <key>key_equivalent</key><string>'"$2"'</string>
+        <key>key_equivalent</key><string>^$.</string>
         <key>presentation_modes</key><dict>
             <key>ContextMenu</key><true/>
             <key>ServicesMenu</key><true/>
@@ -192,14 +186,10 @@ main() {
     [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] ||
         echo "Add ~/.local/bin to your PATH to run proofd in the terminal."
 
-    local had_selection_settings=true turned_on_clipboard=false
-    if ! service_has_settings "$SELECTION_SERVICE"; then
-        had_selection_settings=false
-        turn_on_service "$SELECTION_SERVICE" '^$,'
-    fi
-    if app_has_service "Proofread Clipboard" && ! service_has_settings "$CLIPBOARD_SERVICE"; then
-        turned_on_clipboard=true
-        turn_on_service "$CLIPBOARD_SERVICE" '^$.'
+    local had_service_settings=true
+    if ! service_has_settings; then
+        had_service_settings=false
+        turn_on_service
     fi
 
     local agent_in_app="$APP_PATH/Contents/Resources/login-agent.plist" is_new_at_login=false
@@ -214,20 +204,14 @@ main() {
     set_up_model
 
     echo
-    if "$had_selection_settings"; then
-        echo "Kept your settings for the Proofread Selection service."
-    else
-        echo "To proofread, select text and press Control-Shift-Comma."
-        echo "To change the shortcut, go to System Settings > Keyboard > Keyboard Shortcuts > Services > Text."
-    fi
-    if "$turned_on_clipboard"; then
-        echo "To keep links and emoji in Slack or Teams, copy the message, press Control-Shift-Period, and paste."
-    fi
     if "$is_new_at_login"; then
-        echo "Or select the message, hold Command, and press C twice. Check the changes, then press V."
+        echo "To proofread, select text, hold Command, and press C twice. Check the changes, then press V."
     fi
-    if ! "$had_selection_settings" || "$turned_on_clipboard"; then
-        echo "Restart open apps first."
+    if "$had_service_settings"; then
+        echo "Kept your settings for the Proofread Clipboard service."
+    else
+        echo "To proofread text you already copied, press Control-Shift-Period. Restart open apps first."
+        echo "To change this shortcut, go to System Settings > Keyboard > Keyboard Shortcuts > Services."
     fi
 }
 

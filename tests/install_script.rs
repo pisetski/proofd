@@ -5,10 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
-const SELECTION_SERVICE: &str =
-    "io.github.pisetski.proofd - Proofread Selection - proofreadService";
-const CLIPBOARD_SERVICE: &str =
-    "io.github.pisetski.proofd - Proofread Clipboard - proofreadClipboardService";
+const SERVICE: &str = "io.github.pisetski.proofd - Proofread Clipboard - proofreadClipboardService";
 const INSTALLER: &str = include_str!("../contrib/install.sh");
 const ANSWER_EACH_PROMPT: &str = r#"
 set timeout 10
@@ -148,20 +145,16 @@ printf '%s' "$6" > "$HOME/service-settings/$5""#,
         installer
     }
 
-    fn already_has_settings_for(&self, services: &[&str]) {
-        let entries: String = services
-            .iter()
-            .map(|service| format!("echo '\"{service}\" = {{}}'\n"))
-            .collect();
+    fn already_has_service_settings(&self) {
         let write = std::fs::read_to_string(self.path("bin/defaults")).unwrap();
         self.add_command(
             "defaults",
-            &format!("if [ \"$1\" = read ]; then\n{entries}exit\nfi\n{write}"),
+            &format!("if [ \"$1\" = read ]; then\necho '\"{SERVICE}\" = {{}}'\nexit\nfi\n{write}"),
         );
     }
 
-    fn service_settings(&self, service: &str) -> Option<plist::Dictionary> {
-        let settings = std::fs::read_to_string(self.path("service-settings").join(service)).ok()?;
+    fn service_settings(&self) -> Option<plist::Dictionary> {
+        let settings = std::fs::read_to_string(self.path("service-settings").join(SERVICE)).ok()?;
         let xml = format!("<plist version=\"1.0\">{settings}</plist>");
         plist::Value::from_reader_xml(xml.as_bytes())
             .unwrap()
@@ -445,33 +438,30 @@ fn a_fresh_install_adds_the_app_its_command_and_the_service() {
 }
 
 #[test]
-fn a_fresh_install_turns_on_each_service_in_every_menu_with_its_shortcut() {
+fn a_fresh_install_turns_on_the_service_in_every_menu_with_its_shortcut() {
     let installer = Installer::with_release(&[(PLIST_IN_APP, NEW_PLIST)]);
 
     let out = installer.install();
 
-    for (service, shortcut) in [(SELECTION_SERVICE, "^$,"), (CLIPBOARD_SERVICE, "^$.")] {
-        let settings = installer.service_settings(service).expect(service);
-        let menus = settings["presentation_modes"].as_dictionary().unwrap();
-        for (switches, key) in [
-            (&settings, "enabled_context_menu"),
-            (&settings, "enabled_services_menu"),
-            (menus, "ContextMenu"),
-            (menus, "ServicesMenu"),
-        ] {
-            assert_eq!(switches[key].as_boolean(), Some(true), "{key}");
-        }
-        assert_eq!(settings["key_equivalent"].as_string(), Some(shortcut));
+    let settings = installer.service_settings().expect(SERVICE);
+    let menus = settings["presentation_modes"].as_dictionary().unwrap();
+    for (switches, key) in [
+        (&settings, "enabled_context_menu"),
+        (&settings, "enabled_services_menu"),
+        (menus, "ContextMenu"),
+        (menus, "ServicesMenu"),
+    ] {
+        assert_eq!(switches[key].as_boolean(), Some(true), "{key}");
     }
+    assert_eq!(settings["key_equivalent"].as_string(), Some("^$."));
     let output = String::from_utf8_lossy(&out.stdout);
-    assert!(output.contains("Control-Shift-Comma"), "{output}");
     assert!(output.contains("Control-Shift-Period"), "{output}");
 }
 
 #[test]
 fn an_update_replaces_the_whole_app_and_keeps_the_service_settings() {
     let installer = Installer::with_release(&[(PROOFD_IN_APP, NEW_PROOFD)]);
-    installer.already_has_settings_for(&[SELECTION_SERVICE, CLIPBOARD_SERVICE]);
+    installer.already_has_service_settings();
     let left_from_old_version = "Applications/proofd.app/Contents/old-file";
     installer.add_executable(left_from_old_version, "");
 
@@ -485,35 +475,7 @@ fn an_update_replaces_the_whole_app_and_keeps_the_service_settings() {
             .join(PROOFD_IN_APP)
             .exists()
     );
-    assert!(installer.service_settings(SELECTION_SERVICE).is_none());
-    assert!(installer.service_settings(CLIPBOARD_SERVICE).is_none());
-}
-
-#[test]
-fn an_update_turns_on_a_service_the_old_version_lacked() {
-    let installer = Installer::with_release(&[(PLIST_IN_APP, NEW_PLIST)]);
-    installer.already_has_settings_for(&[SELECTION_SERVICE]);
-
-    let out = installer.install();
-
-    assert!(installer.service_settings(SELECTION_SERVICE).is_none());
-    assert!(installer.service_settings(CLIPBOARD_SERVICE).is_some());
-    let output = String::from_utf8_lossy(&out.stdout);
-    assert!(output.contains("Restart open apps first"), "{output}");
-    assert!(!output.contains("Control-Shift-Comma"), "{output}");
-    assert!(output.contains("Control-Shift-Period"), "{output}");
-}
-
-#[test]
-fn a_service_the_release_lacks_is_left_out() {
-    let old_plist = NEW_PLIST.replace("Proofread Clipboard", "Something Else");
-    let installer = Installer::with_release(&[(PLIST_IN_APP, &old_plist)]);
-
-    let out = installer.install();
-
-    assert!(out.status.success(), "{out:?}");
-    assert!(installer.service_settings(SELECTION_SERVICE).is_some());
-    assert!(installer.service_settings(CLIPBOARD_SERVICE).is_none());
+    assert!(installer.service_settings().is_none());
     let output = String::from_utf8_lossy(&out.stdout);
     assert!(!output.contains("Control-Shift-Period"), "{output}");
 }

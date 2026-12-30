@@ -12,7 +12,7 @@ fn info_plist() -> String {
 }
 
 fn info_plist_with_a_short_timeout() -> String {
-    let shortened = info_plist().replace("<string>30000</string>", "<string>6000</string>");
+    let shortened = info_plist().replace("<string>30000</string>", "<string>5000</string>");
     assert_ne!(shortened, info_plist(), "NSTimeout is no longer 30000");
     shortened
 }
@@ -58,11 +58,6 @@ fn compile_and_run_objc_test_with(sources: &[&str], test: &str, info_plist: &str
 #[test]
 fn restyle_keeps_formatting_through_fixes() {
     compile_and_run_objc_test(&["Restyle.m"], "restyle_test");
-}
-
-#[test]
-fn selection_leaves_out_what_the_app_added() {
-    compile_and_run_objc_test(&["Selection.m"], "selection_test");
 }
 
 #[test]
@@ -130,7 +125,7 @@ fn a_rich_message_keeps_its_styles_lists_and_tables() {
     );
 }
 
-const SERVICE_SOURCES: [&str; 12] = [
+const SERVICE_SOURCES: [&str; 11] = [
     "ChromiumCustomData.m",
     "HtmlMessage.m",
     "NotesText.m",
@@ -141,17 +136,16 @@ const SERVICE_SOURCES: [&str; 12] = [
     "Restyle.m",
     "Review.m",
     "RichMessage.m",
-    "Selection.m",
     "SlackMessage.m",
 ];
 
 #[test]
-fn service_leaves_the_selection_alone_unless_it_has_a_fix() {
+fn service_leaves_the_clipboard_alone_unless_it_has_a_fix() {
     compile_and_run_objc_test(&SERVICE_SOURCES, "proofread_service_test");
 }
 
 #[test]
-fn service_stops_waiting_before_the_app_does() {
+fn service_stops_a_proofd_that_takes_too_long() {
     compile_and_run_objc_test_with(
         &SERVICE_SOURCES,
         "proofread_service_test",

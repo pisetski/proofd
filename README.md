@@ -7,8 +7,8 @@ It uses a local model, Claude Code, Codex, or OpenCode.
 ![Text copied twice, checked in a card that shows the changes, and pasted back corrected](docs/demo.gif)
 
 - **Made to fix errors only.** Your tone, language, and Markdown should stay as they are.
-- **Checks every reply.** proofd never pastes one that changes a digit or drops a
-  paragraph, and it rejects most refusals and rewrites.
+- **Checks every reply.** proofd rejects one that changes a digit or drops a paragraph, and
+  most refusals and rewrites.
 - **Runs locally by default.** Your text stays on your Mac unless you choose a cloud
   model.
 - **Keeps links, mentions, and emoji** in Slack and Teams, and bold, italics, and links in
@@ -36,31 +36,16 @@ is Qwen3 4B, a local model that runs in [llama.cpp](https://github.com/ggml-org/
 
 ## Use
 
-### Proofread Clipboard (recommended)
-
 1. Select the text, hold <kbd>Command</kbd>, and press <kbd>C</kbd> twice. In Teams, press
    <kbd>C</kbd>, then <kbd>X</kbd>.
 2. Check the changes in the card by the pointer.
 3. Press <kbd>Command</kbd> <kbd>V</kbd> to paste the corrected text.
 
 To keep the original, don't paste. The [guide](docs/guide.md#proofread-the-clipboard) has
-the details.
+the details, and a shortcut for text you already copied.
 
-### Proofread Selection
-
-This replaces the text right away, without showing the changes first. It also works in some
-apps whose copies **Proofread Clipboard** can't edit.
-
-Select text and press <kbd>Control</kbd> <kbd>Shift</kbd> <kbd>,</kbd>, or right-click
-and choose **Services › Proofread Selection**. A badge by the pointer shows when it's
-done. In most apps, <kbd>Command</kbd> <kbd>Z</kbd> undoes it. Apps that were open during
-the install need a restart first.
-
-Always read the result. A model can miss an error or change the meaning, and proofd
+Always check the changes. A model can miss an error or change the meaning, and proofd
 can't catch a small change, like a dropped "not".
-
-To change the shortcuts, go to **System Settings › Keyboard › Keyboard Shortcuts ›
-Services › Text**.
 
 proofd works in the terminal, too:
 
@@ -91,21 +76,18 @@ account. It never signs in for you, and the provider's terms and usage limits ap
 - Your text goes only to the model you choose. proofd never switches to a cloud model
   by itself.
 - It has no telemetry and needs no Accessibility permission.
-- It reads your clipboard only after you copy twice or choose **Proofread Clipboard**. To
-  [notice a double copy](docs/guide.md#how-it-notices-a-double-copy), it runs in the
-  background and counts key presses, but it can't see which keys they are.
+- It reads your clipboard only after you copy twice or choose **Services › Proofread
+  Clipboard**. To [notice a double copy](docs/guide.md#how-it-notices-a-double-copy), it runs
+  in the background and counts key presses, but it can't see which keys they are.
 - It keeps no history, only a log of errors. An error from the model's provider can quote
   your text.
 - LM Studio, if you use it, can save your text in its own logs.
-- The model gets no tools, so selected text can't make it run commands.
+- The model gets no tools, so copied text can't make it run commands.
 
 ## Limitations
 
-- **Proofread Clipboard** can't edit some copies, like part of a note with an image in it. It
-  leaves the clipboard alone then. It hasn't been tested in Excel or Word.
-- **Proofread Selection** works only in apps that support the macOS Services menu. In
-  Firefox and Chromium-based apps, like Chrome, Slack, and Teams, it loses links and mixed
-  styles. If nothing is selected, some apps, like Firefox, send the whole field.
+- proofd can't edit some copies, like part of a note with an image in it. It leaves the
+  clipboard alone then. It hasn't been tested in Excel or Word.
 - A text can have up to 4,000 characters. Qwen3 4B needs about 21 seconds for that on an
   M1 Pro, and proofd stops at 25. On a slower Mac, use less text. With a faster model, you
   can [raise the limit](docs/guide.md#change-the-settings).

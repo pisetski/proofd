@@ -61,8 +61,8 @@ settings. LM Studio can save the full text of each request in `~/.lmstudio/serve
 Any local server with an OpenAI-compatible API works. Set `base_url` to its address and
 `model` to the model's name.
 
-Avoid models that reason, like Gemma 4: they can take longer than the 30 seconds the
-Services menu allows.
+Avoid models that reason, like Gemma 4: they can take longer than the 30 seconds the app
+allows.
 
 ### An API key
 
@@ -137,25 +137,26 @@ rewriter: [the reply check](#how-it-checks-a-reply) still applies.
 
 ## Proofread the clipboard
 
-**Proofread Clipboard** shows the changes before you paste. It keeps bold, links, lists, and
-tables in apps like Notes, Mail, TextEdit, and Safari. In Slack, Teams, and browsers like
-Chrome, it also keeps links, mentions, and emoji. **Proofread Selection** loses them there,
-because those apps give the Services menu only plain text.
+proofd shows the changes before you paste. It keeps bold, links, lists, and tables in apps
+like Notes, Mail, TextEdit, and Safari, and links, mentions, and emoji in Slack, Teams, and
+browsers like Chrome.
 
-1. Select the message, hold <kbd>Command</kbd>, and press <kbd>C</kbd> twice.
+1. Select the text, hold <kbd>Command</kbd>, and press <kbd>C</kbd> twice.
 2. A card shows what changed: the old words crossed out, the new ones in green.
-3. Press <kbd>Command</kbd> <kbd>V</kbd> to replace the message with the corrected one.
+3. Press <kbd>Command</kbd> <kbd>V</kbd> to paste the corrected text over it.
 
 The card follows the pointer, so move it if the card is in the way.
 
 To keep the original, don't paste. The card closes when you press a key, click, or switch
-apps, and after 30 seconds. The corrected message stays on the clipboard until you copy
+apps, and after 30 seconds. The corrected text stays on the clipboard until you copy
 something else.
 
-If a badge appears instead of the card, the clipboard still has the message you copied.
+If a badge appears instead of the card, the clipboard still has the text you copied.
 
-You can also copy or cut the message and press <kbd>Control</kbd> <kbd>Shift</kbd>
-<kbd>.</kbd>, or choose **Services › Proofread Clipboard** in the app's menu.
+You can also copy or cut the text and press <kbd>Control</kbd> <kbd>Shift</kbd>
+<kbd>.</kbd>, or choose **Services › Proofread Clipboard** in the app's menu. Apps that were
+open during the install need a restart first. To change the shortcut, go to
+**System Settings › Keyboard › Keyboard Shortcuts › Services**.
 
 In Teams, hold <kbd>Command</kbd> and press <kbd>C</kbd>, then <kbd>X</kbd>, instead of
 <kbd>C</kbd> twice. If you paste over a selected message that has a link, Teams can stretch
@@ -186,30 +187,30 @@ When something fails, the badge shows a short reason. The details are in
 | Can't reach provider | Start the local server, or check `base_url` in the config.                 |
 | Can't start provider | Set `provider_bin` in the config to the full path of the CLI.              |
 | Provider error       | Check the log, e.g. for an expired login or wrong `base_url`.              |
-| Timed out            | Select less text, or use a faster model.                                   |
-| Unsupported format   | Try **Proofread Selection**. The app copies in a format proofd can't edit. |
+| Timed out            | Copy less text, or use a faster model.                                     |
+| Unsupported format   | Paste into a plain-text editor and copy from there. This loses formatting. |
 | Can't read clipboard | Allow proofd to read the clipboard in System Settings › Privacy & Security. |
 | Clipboard changed    | Copy the text again. Something else was copied while proofd ran.           |
 | Unexpected reply     | Try again. The model's reply wasn't a revision of your text.               |
-| Reply altered code   | Select the text around the code or address the model changed.              |
+| Reply altered code   | Copy the text around the code or address the model changed.                |
 
 **macOS blocks the app.** It isn't notarized, so macOS blocks a copy downloaded in
 a browser. Use the installer instead.
 
-**Some text turned into Helvetica Neue.** When a selection mixes styles, that's
+**Some text turned into Helvetica Neue.** When the text you copied mixes styles, that's
 the name macOS gives the system font as it passes text between apps.
 
 ## How it works
 
 proofd is two programs in one app:
 
-- **The host**, in Objective-C, handles the Services request. It reads the selection or
+- **The host**, in Objective-C, notices a double copy and answers the Services menu. It reads
   the clipboard, shows the badge or the card, and restores the formatting.
 - **The `proofd` command**, in Rust, takes plain text, asks the model, and checks the
   reply. It's the same command you can run in the terminal.
 
 They run as separate processes, so `proofd` can hang or crash without taking the host
-with it. The host stops it just before the 30 seconds macOS allows are up.
+with it. The host stops it after 30 seconds.
 
 ### How it notices a double copy
 
@@ -229,9 +230,9 @@ A model can refuse, add a comment, or rewrite the text. proofd accepts a reply o
 
 - the digits and the number of paragraphs are the same
 - no decimal point became a comma, or the reverse
-- it has no more lines than the selection, and no line was dropped
+- it has no more lines than the original, and no line was dropped
 - at most 35% of the characters changed, ignoring case
-- it's at most 10% shorter than the selection
+- it's at most 10% shorter than the original
 - code in backticks, fenced code blocks, email addresses, and `http://` or `https://`
   addresses are the same
 

@@ -17,7 +17,6 @@ static const NSTimeInterval kMovedOnPollInterval = 0.05;
 static const NSTimeInterval kFadeIn = 0.15;
 static const NSTimeInterval kCrossfade = 0.12;
 static const NSTimeInterval kFadeOut = 0.25;
-static const NSTimeInterval kSuccessHold = 0.8;
 static const NSTimeInterval kNoChangesHold = 1.5;
 static const NSTimeInterval kFailureHold = 2.5;
 static const NSTimeInterval kReviewHold = 30;
@@ -223,10 +222,6 @@ static __weak CursorBusyIndicator *visibleIndicator;
     [_panel invalidateShadow];
 }
 
-- (void)finishWithSuccess {
-    [self showOutcome:makeOutcomeSymbol(YES) reason:nil holdFor:kSuccessHold];
-}
-
 - (void)finishWithNoChanges {
     [self showOutcome:makeOutcomeSymbol(YES) reason:makeReasonLabel(@"No changes") holdFor:kNoChangesHold];
 }
@@ -284,14 +279,12 @@ static __weak CursorBusyIndicator *visibleIndicator;
     }];
 }
 
-- (void)showOutcome:(NSImageView *)symbol reason:(nullable NSTextField *)reason holdFor:(NSTimeInterval)hold {
+- (void)showOutcome:(NSImageView *)symbol reason:(NSTextField *)reason holdFor:(NSTimeInterval)hold {
     if (_closed) return;
-    if (reason) {
-        if (_glass) setGlassStyle(_glass, kGlassStyleRegular);
-        [self growIntoPillHolding:symbol reason:reason];
-    }
+    if (_glass) setGlassStyle(_glass, kGlassStyleRegular);
+    [self growIntoPillHolding:symbol reason:reason];
 
-    NSArray<NSView *> *incoming = reason ? @[symbol, reason] : @[symbol];
+    NSArray<NSView *> *incoming = @[symbol, reason];
     for (NSView *view in incoming) {
         view.alphaValue = 0;
         [_badge addSubview:view];

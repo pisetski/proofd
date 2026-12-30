@@ -119,7 +119,7 @@ fn a_locked_config_folder_never_gives_way_to_the_defaults() {
 fn a_missing_config_still_uses_the_defaults() {
     let out = home_without_a_config_folder().proofread(&"a".repeat(8_001));
 
-    assert_eq!(failure_pill_shown_for(&out), "Selection too long");
+    assert_eq!(failure_pill_shown_for(&out), "Text too long");
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn the_services_menu_finds_the_config_without_xdg_config_home() {
         .output()
         .unwrap();
 
-    assert_eq!(failure_pill_shown_for(&out), "Selection too long");
+    assert_eq!(failure_pill_shown_for(&out), "Text too long");
 }
 
 #[test]

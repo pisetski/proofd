@@ -92,7 +92,7 @@ static void expectAReplacedCardToStopFollowing(void) {
     cursor.x -= 60;
     waitFor(0.1);
     expect(NSEqualRects(closed.frame, before), @"a card replaced while it opens stops following the cursor");
-    [current finishWithSuccess];
+    [current finishWithNoChanges];
 }
 
 int main(void) {

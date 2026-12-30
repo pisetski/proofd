@@ -6,10 +6,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithClipboard:(NSPasteboard *)clipboard;
 
-- (void)proofreadService:(NSPasteboard *)pasteboard
-                userData:(nullable NSString *)userData
-                   error:(NSString *_Nullable *_Nullable)error;
-
 - (void)proofreadClipboardService:(NSPasteboard *)pasteboard
                          userData:(nullable NSString *)userData
                             error:(NSString *_Nullable *_Nullable)error;

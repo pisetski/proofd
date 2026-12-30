@@ -22,9 +22,6 @@ static void expectNothingLogged(NSString *outcome) {
 static NSString *shownOutcome;
 
 @implementation CursorBusyIndicator
-- (void)finishWithSuccess {
-    shownOutcome = @"checkmark";
-}
 - (void)finishWithNoChanges {
     shownOutcome = @"no changes";
 }
@@ -75,17 +72,6 @@ static BOOL isRunning(pid_t pid) {
     return kill(pid, 0) == 0;
 }
 
-static NSAttributedString *proofreadRichText(NSAttributedString *selection) {
-    NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
-    [pasteboard declareTypes:@[NSPasteboardTypeRTF, NSPasteboardTypeString] owner:nil];
-    [pasteboard setData:[selection RTFFromRange:NSMakeRange(0, selection.length) documentAttributes:@{}] forType:NSPasteboardTypeRTF];
-    [pasteboard setString:selection.string forType:NSPasteboardTypeString];
-    [[[ProofreadService alloc] init] proofreadService:pasteboard userData:@"" error:nil];
-    NSData *rtf = [pasteboard dataForType:NSPasteboardTypeRTF];
-    [pasteboard releaseGlobally];
-    return rtf ? [[NSAttributedString alloc] initWithRTF:rtf documentAttributes:nil] : nil;
-}
-
 static BOOL isBoldAt(NSAttributedString *text, NSUInteger index) {
     NSFont *font = [text attribute:NSFontAttributeName atIndex:index effectiveRange:nil];
     return (font.fontDescriptor.symbolicTraits & NSFontDescriptorTraitBold) != 0;
@@ -112,91 +98,13 @@ static void expectFixedWithItsBoldAndLink(NSAttributedString *left) {
     expect([link isEqual:linkOfDocs()] && NSEqualRanges(linked, NSMakeRange(12, 4)), [NSString stringWithFormat:@"the link stays: %@", left]);
 }
 
-static void expectRichTextKeepsItsBoldAndLink(void) {
-    installProofdRunning(@"sed s/helo/hello/");
-    expectFixedWithItsBoldAndLink(proofreadRichText(boldHeloThereAndLinkedDocs()));
-}
-
-static NSString *textLeftToPasteAfterProofreading(NSString *selection, NSString **error) {
-    shownOutcome = nil;
-    logged = [NSMutableString string];
-    NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName];
-    [pasteboard declareTypes:@[NSPasteboardTypeString] owner:nil];
-    [pasteboard setString:selection forType:NSPasteboardTypeString];
-    [[[ProofreadService alloc] init] proofreadService:pasteboard userData:@"" error:error];
-    NSString *left = [pasteboard stringForType:NSPasteboardTypeString];
-    [pasteboard releaseGlobally];
-    return left;
-}
-
-static void expectSelectionKept(NSString *selection, NSString *outcome) {
-    NSString *error = nil;
-    NSString *left = textLeftToPasteAfterProofreading(selection, &error);
-    expect(left == nil, [NSString stringWithFormat:@"%@: the app would paste \"%@\" over the selection", outcome, left]);
-    expect(error.length > 0, [NSString stringWithFormat:@"%@: no service error", outcome]);
-    expect([shownOutcome isEqualToString:outcome], [NSString stringWithFormat:@"%@: showed %@", outcome, shownOutcome]);
-}
-
-static void expectAStuckProofdIsStopped(void) {
-    NSString *pidPath = [bundledProofdPath() stringByAppendingString:@".pid"];
-    installProofdRunning([NSString stringWithFormat:@"trap '' TERM; echo $$ > '%@'; exec sleep 20", pidPath]);
-    expectSelectionKept(@"helo there", @"Timed out");
-    pid_t pid = [NSString stringWithContentsOfFile:pidPath encoding:NSUTF8StringEncoding error:nil].intValue;
-    expect(pid > 0, @"the stuck proofd started");
-    if (pid <= 0) return;
-    expect(!isRunning(pid), @"a proofd that ignores SIGTERM is killed");
-    kill(pid, SIGKILL);
-}
-
-static void expectServiceAnswersTheMenuItemsOf(NSString *infoPlistPath) {
+static void expectServiceAnswersTheMenuItemOf(NSString *infoPlistPath) {
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:infoPlistPath];
     NSArray<NSString *> *messages = [info[@"NSServices"] valueForKey:@"NSMessage"];
-    expect(messages.count == 2, @"Info.plist names two services");
-    for (NSString *message in messages) {
-        SEL selector = NSSelectorFromString([message stringByAppendingString:@":userData:error:"]);
-        expect([ProofreadService instancesRespondToSelector:selector],
-               [NSString stringWithFormat:@"the service has no method for the NSMessage %@", message]);
-    }
-}
-
-static void expectAFixIsPasted(void) {
-    unsetenv("RUST_LOG");
-    installProofdRunning(@"[ -z \"$RUST_LOG\" ] || echo \"logging at $RUST_LOG\" >&2; sed s/helo/hello/");
-    NSString *error = nil;
-    NSString *left = textLeftToPasteAfterProofreading(@"helo there", &error);
-    expect([left isEqualToString:@"hello there"], [NSString stringWithFormat:@"a fix is pasted, got %@", left]);
-    expect(error == nil, @"a fix is not an error");
-    expect([shownOutcome isEqualToString:@"checkmark"], [NSString stringWithFormat:@"a fix shows a checkmark, got %@", shownOutcome]);
-    expectNothingLogged(@"a fix");
-}
-
-static void expectTextWithNothingToFixIsKept(void) {
-    installProofdRunning(@"cat");
-    expectSelectionKept(@"nothing to fix", @"no changes");
-    expectNothingLogged(@"no changes");
-}
-
-static void expectAnAttachmentIsKept(void) {
-    installProofdRunning(@"sed s/helo/hello/");
-    expectSelectionKept([NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter], @"Contains an image or emoji");
-    expectNothingLogged(@"an attachment");
-}
-
-static void expectAFailureIsLogged(void) {
-    installProofdRunning(@"cat >/dev/null; echo 'proofd: provider error: provider failed: boom' >&2; exit 86");
-    expectSelectionKept(@"helo there", @"Provider error");
-    expect([logged containsString:@"exited 86"] && [logged containsString:@"provider failed: boom"],
-           [NSString stringWithFormat:@"a failure logs its status and reason, got %@", logged]);
-}
-
-static void expectOutputThatNeverEndsIsAFailure(void) {
-    installProofdRunning(@"cat >/dev/null; sleep 10 & echo hello");
-    expectSelectionKept(@"helo", @"Proofread failed");
-}
-
-static void expectAMissingProofdIsAFailure(void) {
-    [[NSFileManager defaultManager] removeItemAtPath:bundledProofdPath() error:nil];
-    expectSelectionKept(@"helo there", @"Reinstall proofd");
+    expect(messages.count == 1, @"Info.plist names one service");
+    SEL selector = NSSelectorFromString([messages.firstObject stringByAppendingString:@":userData:error:"]);
+    expect([ProofreadService instancesRespondToSelector:selector],
+           [NSString stringWithFormat:@"the service has no method for the NSMessage %@", messages.firstObject]);
 }
 
 static NSPasteboard *clipboardWith(NSDictionary<NSPasteboardType, id> *copies) {
@@ -236,8 +144,37 @@ static void expectClipboardKept(NSDictionary<NSPasteboardType, id> *copies, NSSt
     [clipboard releaseGlobally];
 }
 
+static void expectAStuckProofdIsStopped(void) {
+    NSString *pidPath = [bundledProofdPath() stringByAppendingString:@".pid"];
+    installProofdRunning([NSString stringWithFormat:@"trap '' TERM; echo $$ > '%@'; exec sleep 20", pidPath]);
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo there"}, @"Timed out");
+    pid_t pid = [NSString stringWithContentsOfFile:pidPath encoding:NSUTF8StringEncoding error:nil].intValue;
+    expect(pid > 0, @"the stuck proofd started");
+    if (pid <= 0) return;
+    expect(!isRunning(pid), @"a proofd that ignores SIGTERM is killed");
+    kill(pid, SIGKILL);
+}
+
+static void expectAFailureIsLogged(void) {
+    installProofdRunning(@"cat >/dev/null; echo 'proofd: provider error: provider failed: boom' >&2; exit 86");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo there"}, @"Provider error");
+    expect([logged containsString:@"exited 86"] && [logged containsString:@"provider failed: boom"],
+           [NSString stringWithFormat:@"a failure logs its status and reason, got %@", logged]);
+}
+
+static void expectOutputThatNeverEndsIsAFailure(void) {
+    installProofdRunning(@"cat >/dev/null; sleep 10 & echo hello");
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo"}, @"Proofread failed");
+}
+
+static void expectAMissingProofdIsAFailure(void) {
+    [[NSFileManager defaultManager] removeItemAtPath:bundledProofdPath() error:nil];
+    expectClipboardKept(@{NSPasteboardTypeString: @"helo there"}, @"Reinstall proofd");
+}
+
 static void expectCopiedTextToBeFixedOnTheClipboard(void) {
-    installProofdRunning(@"sed s/helo/hello/");
+    unsetenv("RUST_LOG");
+    installProofdRunning(@"[ -z \"$RUST_LOG\" ] || echo \"logging at $RUST_LOG\" >&2; sed s/helo/hello/");
     NSPasteboard *clipboard = clipboardWith(@{
         NSPasteboardTypeString: @"helo there",
         NSPasteboardTypeURL: @"https://a.com",
@@ -250,6 +187,7 @@ static void expectCopiedTextToBeFixedOnTheClipboard(void) {
     NSString *left = [clipboard stringForType:NSPasteboardTypeString];
     expect([left isEqualToString:@"hello there"], [NSString stringWithFormat:@"the copied text is fixed, got %@", left]);
     expect(error == nil && [shownOutcome isEqualToString:@"[-helo-]{+hello+} there"], [NSString stringWithFormat:@"shows what changed, showed %@", shownOutcome]);
+    expectNothingLogged(@"a fix");
     [clipboard releaseGlobally];
 }
 
@@ -398,11 +336,10 @@ static void expectTheCardToShowTheListAsPasted(void) {
     expectClipboardKept(copy, @"Unexpected reply");
 }
 
-static void expectTheClipboardToBeKeptWithoutAFix(void) {
+static void expectTextWithNothingToFixToBeKept(void) {
     installProofdRunning(@"cat");
     expectClipboardKept(@{NSPasteboardTypeString: @"nothing to fix"}, @"no changes");
-    installProofdRunning(@"cat >/dev/null; exit 86");
-    expectClipboardKept(@{NSPasteboardTypeString: @"helo there"}, @"Provider error");
+    expectNothingLogged(@"no changes");
 }
 
 static void expectUnsuitableCopiesToStayOnTheMac(void) {
@@ -456,11 +393,12 @@ static void expectUnsuitableCopiesToStayOnTheMac(void) {
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", @"com.trolltech.anymime.application--x-td-field-tags": @"x"}, @"Unsupported format");
     expectClipboardKept(@{@"com.example.drawing": @"x"}, @"No text copied");
     NSString *longText = [@"" stringByPaddingToLength:kMostCharacters + 1 withString:@"helo " startingAtIndex:0];
-    expectClipboardKept(@{NSPasteboardTypeString: longText}, @"Selection too long");
+    expectClipboardKept(@{NSPasteboardTypeString: longText}, @"Text too long");
     NSData *privateFormat = encodedChromiumCustomData(@{@"other/app": @"helo"});
     expectClipboardKept(@{NSPasteboardTypeString: @"helo", kChromiumCustomDataType: privateFormat}, @"Unsupported format");
     expectClipboardKept(@{NSPasteboardTypeString: [NSString stringWithFormat:@"helo %C", (unichar)NSAttachmentCharacter]},
                         @"Contains an image or emoji");
+    expectNothingLogged(@"an attachment");
     expect(![[NSFileManager defaultManager] fileExistsAtPath:sent], @"proofd never got the text");
 }
 
@@ -539,23 +477,6 @@ static void expectOneDoubleCopyAtATime(void) {
     [clipboard releaseGlobally];
 }
 
-static void expectNoDoubleCopyDuringASelection(void) {
-    NSString *runs = [bundledProofdPath() stringByAppendingString:@".selection-runs"];
-    installProofdRunning([NSString stringWithFormat:@"echo run >> '%@'; sleep 0.6; sed s/helo/hello/", runs]);
-    NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeString: @"helo there"}), *selection = clipboardWith(@{NSPasteboardTypeString: @"helo you"});
-    ProofreadService *service = [[ProofreadService alloc] initWithClipboard:clipboard];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 5), dispatch_get_main_queue(), ^{
-        [service proofreadDoubleCopy];
-    });
-    [service proofreadService:selection userData:@"" error:nil];
-    NSString *log = [NSString stringWithContentsOfFile:runs encoding:NSUTF8StringEncoding error:nil];
-    expect([log isEqualToString:@"run\n"], [NSString stringWithFormat:@"a double copy doesn't hold up the selection, ran %@", log]);
-    leftAfterDoubleCopy(service, clipboard);
-    expect([[clipboard stringForType:NSPasteboardTypeString] isEqualToString:@"hello there"], @"a double copy works again after the selection");
-    [clipboard releaseGlobally];
-    [selection releaseGlobally];
-}
-
 static void expectANewerCopyToWin(void) {
     installProofdRunning(@"sleep 0.6; sed s/helo/hello/");
     NSPasteboard *clipboard = clipboardWith(@{NSPasteboardTypeString: @"helo there"});
@@ -583,11 +504,7 @@ int main(int argc, const char *argv[]) {
             expectOutputThatNeverEndsIsAFailure();
             return failures == 0 ? 0 : 1;
         }
-        expectServiceAnswersTheMenuItemsOf(@(argv[1]));
-        expectAFixIsPasted();
-        expectRichTextKeepsItsBoldAndLink();
-        expectTextWithNothingToFixIsKept();
-        expectAnAttachmentIsKept();
+        expectServiceAnswersTheMenuItemOf(@(argv[1]));
         expectAFailureIsLogged();
         expectCopiedTextToBeFixedOnTheClipboard();
         expectTheAppToGetTheFocusBackBeforeProofreading();
@@ -599,14 +516,13 @@ int main(int argc, const char *argv[]) {
         expectACommentAboutTheDocumentNotToMatter();
         expectALinkWrittenAsAFieldToBeKept();
         expectTheCardToShowTheListAsPasted();
-        expectTheClipboardToBeKeptWithoutAFix();
+        expectTextWithNothingToFixToBeKept();
         expectUnsuitableCopiesToStayOnTheMac();
         expectTheCardToShowOnlyWhatIsPasted();
         expectTheFixToOutliveProofd();
         expectADoubleCopyToBeFixedWithoutMovingTheFocus();
         expectADoubleCopyWithoutTextToShowNothing();
         expectOneDoubleCopyAtATime();
-        expectNoDoubleCopyDuringASelection();
         expectANewerCopyToWin();
         expectAMissingProofdIsAFailure();
         return failures == 0 ? 0 : 1;
