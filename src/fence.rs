@@ -1,6 +1,6 @@
-pub fn strip_wrapping_fence<'a>(reply: &'a str, selection: &str) -> &'a str {
+pub fn strip_wrapping_fence<'a>(reply: &'a str, original: &str) -> &'a str {
     let reply = reply.trim();
-    if starts_with_fence(selection) {
+    if starts_with_fence(original) {
         return reply;
     }
     let lines: Vec<&str> = reply.lines().collect();

@@ -4,8 +4,8 @@ pub fn with_plain_line_breaks(text: &str) -> String {
     text.replace("\r\n", "\n").replace(LINE_BREAKS, "\n")
 }
 
-pub fn with_line_breaks_of(selection: &str, revision: &str) -> String {
-    let originals = line_breaks(selection);
+pub fn with_line_breaks_of(original: &str, revision: &str) -> String {
+    let originals = line_breaks(original);
     let lines: Vec<&str> = revision.split('\n').collect();
     if lines.len() != originals.len() + 1 {
         return revision.to_string();

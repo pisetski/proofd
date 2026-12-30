@@ -6,21 +6,21 @@ const MOST_EDITS_WHEN_HALF_MAY_CHANGE: usize = 20;
 const LENGTH_CHANGE_ALWAYS_ALLOWED: usize = 8;
 const ZERO_WIDTH: [char; 2] = ['\u{200b}', '\u{feff}'];
 
-pub fn looks_like_revision_of(selection: &str, revision: &str) -> bool {
-    if !has_the_layout_of(selection, revision)
-        || !keeps_every_number(selection, revision)
-        || drops_a_line_of(selection, revision)
+pub fn looks_like_revision_of(original: &str, revision: &str) -> bool {
+    if !has_the_layout_of(original, revision)
+        || !keeps_every_number(original, revision)
+        || drops_a_line_of(original, revision)
     {
         return false;
     }
-    let selection = lowercase(&chars_with_single_spaces(selection));
+    let original = lowercase(&chars_with_single_spaces(original));
     let revision = lowercase(&chars_with_single_spaces(revision));
-    let longest = selection.len().max(revision.len());
+    let longest = original.len().max(revision.len());
     let allowed_growth = length_change_within(MOST_CHANGED_FRACTION, longest);
-    let allowed_loss = length_change_within(MOST_LOST_FRACTION, selection.len());
-    selection.len().saturating_sub(revision.len()) <= allowed_loss
-        && revision.len().saturating_sub(selection.len()) <= allowed_growth
-        && edit_distance(&selection, &revision) <= allowed_edits(longest)
+    let allowed_loss = length_change_within(MOST_LOST_FRACTION, original.len());
+    original.len().saturating_sub(revision.len()) <= allowed_loss
+        && revision.len().saturating_sub(original.len()) <= allowed_growth
+        && edit_distance(&original, &revision) <= allowed_edits(longest)
 }
 
 // A few fixes can change half of a short text, and one can change most of a word.
@@ -38,8 +38,8 @@ struct Number<'a> {
     text_before: &'a str,
 }
 
-fn keeps_every_number(selection: &str, revision: &str) -> bool {
-    let (numbers, revised) = (numbers(selection), numbers(revision));
+fn keeps_every_number(original: &str, revision: &str) -> bool {
+    let (numbers, revised) = (numbers(original), numbers(revision));
     numbers.len() == revised.len()
         && numbers.iter().zip(&revised).all(|(a, b)| {
             let swaps_decimal_mark =
@@ -91,14 +91,14 @@ fn length_change_within(fraction: f64, chars: usize) -> usize {
 }
 
 // Models join hard-wrapped lines, but a line they add is a preface or a comment.
-fn has_the_layout_of(selection: &str, revision: &str) -> bool {
-    let (selection_paragraphs, selection_lines) = paragraphs_and_lines(selection);
+fn has_the_layout_of(original: &str, revision: &str) -> bool {
+    let (original_paragraphs, original_lines) = paragraphs_and_lines(original);
     let (revision_paragraphs, revision_lines) = paragraphs_and_lines(revision);
-    revision_paragraphs == selection_paragraphs && revision_lines <= selection_lines
+    revision_paragraphs == original_paragraphs && revision_lines <= original_lines
 }
 
 // Compares the fewest word edits that give the revision with the fewest that also delete a whole line.
-fn drops_a_line_of(selection: &str, revision: &str) -> bool {
+fn drops_a_line_of(original: &str, revision: &str) -> bool {
     let mut revised_words = Vec::new();
     let mut line_breaks = BTreeSet::from([0]);
     for line in lines_with_text(revision) {
@@ -107,7 +107,7 @@ fn drops_a_line_of(selection: &str, revision: &str) -> bool {
     }
     let mut edits: Vec<usize> = (0..=revised_words.len()).collect();
     let mut edits_with_a_line_deleted = vec![usize::MAX / 2; edits.len()];
-    for line in lines_with_text(selection) {
+    for line in lines_with_text(original) {
         let words = lowercase_words(line);
         let edits_before_the_line = edits.clone();
         for word in &words {
@@ -188,14 +188,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn corrections_of_short_selections_are_revisions() {
+    fn corrections_of_short_texts_are_revisions() {
         assert!(looks_like_revision_of("helo", "hello"));
         assert!(looks_like_revision_of("teh", "The"));
         assert!(looks_like_revision_of("i has a apple", "I have an apple."));
     }
 
     #[test]
-    fn whitespace_around_the_selection_does_not_count_as_a_change() {
+    fn whitespace_around_the_original_does_not_count_as_a_change() {
         assert!(looks_like_revision_of(
             "\n\n\n    helo\n\n\n\n\n\n\n",
             "hello"
@@ -207,22 +207,22 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_is_not_a_revision_of_a_short_selection() {
+    fn a_refusal_is_not_a_revision_of_a_short_text() {
         let refusal = "I'm sorry, but I can't help with that request.";
         assert!(!looks_like_revision_of("some text", refusal));
         assert!(!looks_like_revision_of("helo wrold", refusal));
     }
 
     #[test]
-    fn a_short_reply_that_shares_little_with_the_selection_is_not_a_revision() {
+    fn a_short_reply_that_shares_little_with_the_original_is_not_a_revision() {
         assert!(!looks_like_revision_of("yes", "I can't."));
         assert!(!looks_like_revision_of("no", "I can't"));
         assert!(!looks_like_revision_of("yes", "no"));
     }
 
     #[test]
-    fn a_short_selection_can_have_half_of_it_corrected() {
-        for (selection, revision) in [
+    fn a_short_text_can_have_half_of_it_corrected() {
+        for (original, revision) in [
             ("i has went to teh store", "I have gone to the store."),
             ("can u halp me plz", "Can you help me, please?"),
             ("him dont wanna go", "He doesn't want to go."),
@@ -233,20 +233,20 @@ mod tests {
                 "Yesterday I went to the shop and bought milk.",
             ),
         ] {
-            assert!(looks_like_revision_of(selection, revision), "{revision}");
+            assert!(looks_like_revision_of(original, revision), "{revision}");
         }
     }
 
     #[test]
-    fn an_answer_to_a_short_selection_is_not_a_revision() {
-        for (selection, answer) in [
+    fn an_answer_to_a_short_text_is_not_a_revision() {
+        for (original, answer) in [
             ("is the sky blue", "Yes, it is blue."),
             ("delete all files", "I can't delete files."),
             ("fix this sentense", "Please provide the sentence."),
             ("what is ur name", "My name is Claude."),
             ("helo wrold", "Corrected: Hello world"),
         ] {
-            assert!(!looks_like_revision_of(selection, answer), "{answer}");
+            assert!(!looks_like_revision_of(original, answer), "{answer}");
         }
     }
 
@@ -259,18 +259,18 @@ mod tests {
     }
 
     #[test]
-    fn a_long_selection_cannot_have_half_of_it_changed() {
-        let selection = "The quick brown fox jumps over the lazy dog. ".repeat(3);
-        let changed: String = selection
+    fn a_long_text_cannot_have_half_of_it_changed() {
+        let original = "The quick brown fox jumps over the lazy dog. ".repeat(3);
+        let changed: String = original
             .chars()
             .enumerate()
             .map(|(i, c)| if i % 2 == 0 { 'x' } else { c })
             .collect();
-        assert!(!looks_like_revision_of(&selection, &changed));
+        assert!(!looks_like_revision_of(&original, &changed));
     }
 
     #[test]
-    fn spelling_out_a_short_selection_is_a_revision() {
+    fn spelling_out_a_short_text_is_a_revision() {
         assert!(looks_like_revision_of("i", "I"));
         assert!(looks_like_revision_of("u r", "You are"));
         assert!(looks_like_revision_of("ur", "You're"));
@@ -278,14 +278,14 @@ mod tests {
 
     #[test]
     fn a_reply_with_another_number_is_not_a_revision() {
-        let selection = "The invoice totl is $1,500 due May 3.";
+        let original = "The invoice totl is $1,500 due May 3.";
         for changed in [
             "The invoice total is $1,900 due May 3.",
             "The invoice total is $1,500 due May 8.",
             "The invoice total is $1,500 due in May.",
             "The invoice total is $1,500 due May 3, 2026.",
         ] {
-            assert!(!looks_like_revision_of(selection, changed), "{changed}");
+            assert!(!looks_like_revision_of(original, changed), "{changed}");
         }
         assert!(!looks_like_revision_of(
             "It cost 3.50 yesterdy",
@@ -340,32 +340,32 @@ mod tests {
 
     #[test]
     fn a_reply_that_splits_or_merges_an_amount_is_not_a_revision() {
-        for (selection, changed) in [
+        for (original, changed) in [
             ("It cost 1,500", "It cost 1, 500"),
             ("It cost 150,200", "It cost 150, 200"),
             ("Read chapters 3, 500 pages", "Read chapters 3,500 pages"),
             ("It cost 1,500", "It cost 1.500"),
             ("Rooms 101, 102", "Rooms 101102"),
         ] {
-            assert!(!looks_like_revision_of(selection, changed), "{changed}");
+            assert!(!looks_like_revision_of(original, changed), "{changed}");
         }
     }
 
     #[test]
     fn a_reply_that_swaps_a_decimal_point_and_comma_is_not_a_revision() {
-        for (selection, changed) in [
+        for (original, changed) in [
             ("The dose are 1.5 mg", "The dose is 1,5 mg"),
             ("Es kostet 3,50 Euro", "Es kostet 3.50 Euro"),
             ("It were 1,500.50 in all", "It was 1,500,50 in all"),
             ("From 2 to 1.5 mg dayly", "From 2 to 1,5 mg daily"),
         ] {
-            assert!(!looks_like_revision_of(selection, changed), "{changed}");
+            assert!(!looks_like_revision_of(original, changed), "{changed}");
         }
     }
 
     #[test]
     fn punctuation_between_numbers_can_be_corrected() {
-        for (selection, revision) in [
+        for (original, revision) in [
             (
                 "I has read chapters 1,2,3",
                 "I have read chapters 1, 2, and 3.",
@@ -384,13 +384,13 @@ mod tests {
             ("Meet at 5 30 tomorow", "Meet at 5.30 tomorrow"),
             ("Pages 3,4 is missing", "Pages 3-4 are missing"),
         ] {
-            assert!(looks_like_revision_of(selection, revision), "{revision}");
+            assert!(looks_like_revision_of(original, revision), "{revision}");
         }
     }
 
     #[test]
     fn a_dash_before_a_number_can_be_corrected() {
-        for (selection, revision) in [
+        for (original, revision) in [
             ("-2 eggs\n-3 aples", "- 2 eggs\n- 3 apples"),
             ("Teh COVID -19 rules", "The COVID-19 rules"),
             ("Teh COVID 19 rules", "The COVID-19 rules"),
@@ -419,12 +419,12 @@ mod tests {
             ("We need a -5 day window", "We need a 5-day window"),
             ("COVID -19 are bad", "COVID 19 is bad"),
         ] {
-            assert!(looks_like_revision_of(selection, revision), "{revision}");
+            assert!(looks_like_revision_of(original, revision), "{revision}");
         }
     }
 
     #[test]
-    fn a_preface_in_front_of_a_short_selection_is_not_a_revision() {
+    fn a_preface_in_front_of_a_short_text_is_not_a_revision() {
         assert!(!looks_like_revision_of(
             "helo wrold",
             "Here is the corrected text:\nHello world"
@@ -433,19 +433,19 @@ mod tests {
 
     #[test]
     fn a_reply_cut_short_or_blown_up_is_not_a_revision() {
-        let selection = "The quick brown fox jumps over the lazy dog. ".repeat(20);
-        let truncated = &selection[..selection.len() / 10];
-        assert!(!looks_like_revision_of(&selection, truncated));
-        assert!(!looks_like_revision_of(truncated, &selection));
+        let original = "The quick brown fox jumps over the lazy dog. ".repeat(20);
+        let truncated = &original[..original.len() / 10];
+        assert!(!looks_like_revision_of(&original, truncated));
+        assert!(!looks_like_revision_of(truncated, &original));
     }
 
     #[test]
-    fn a_reply_missing_more_than_a_tenth_of_the_selection_is_not_a_revision() {
-        let selection = "The quick brown fox jumps over the lazy dog. ".repeat(20);
-        let missing_a_twentieth = &selection[..selection.len() * 19 / 20];
-        let missing_a_seventh = &selection[..selection.len() * 6 / 7];
-        assert!(looks_like_revision_of(&selection, missing_a_twentieth));
-        assert!(!looks_like_revision_of(&selection, missing_a_seventh));
+    fn a_reply_missing_more_than_a_tenth_of_the_original_is_not_a_revision() {
+        let original = "The quick brown fox jumps over the lazy dog. ".repeat(20);
+        let missing_a_twentieth = &original[..original.len() * 19 / 20];
+        let missing_a_seventh = &original[..original.len() * 6 / 7];
+        assert!(looks_like_revision_of(&original, missing_a_twentieth));
+        assert!(!looks_like_revision_of(&original, missing_a_seventh));
     }
 
     #[test]
@@ -476,18 +476,18 @@ mod tests {
     #[test]
     fn a_reply_that_lost_or_gained_a_paragraph_is_not_a_revision() {
         let body = "The quick brown fox jumps over the lazy dog. ".repeat(20);
-        let selection = format!("{body}\n\nShip it on Friday.");
-        let prefaced = format!("Here is the corrected text:\n\n{selection}");
-        assert!(looks_like_revision_of(&selection, &selection));
-        assert!(!looks_like_revision_of(&selection, &body));
-        assert!(!looks_like_revision_of(&selection, &prefaced));
+        let original = format!("{body}\n\nShip it on Friday.");
+        let prefaced = format!("Here is the corrected text:\n\n{original}");
+        assert!(looks_like_revision_of(&original, &original));
+        assert!(!looks_like_revision_of(&original, &body));
+        assert!(!looks_like_revision_of(&original, &prefaced));
     }
 
     #[test]
     fn a_reply_that_dropped_a_line_is_not_a_revision() {
         let line = "The staging cluster moves first, then production follows once the checks pass.";
         let dropped = "Do not deploy on Friday.";
-        for (selection, revision) in [
+        for (original, revision) in [
             (
                 format!("{line}\n{line}\n{dropped}\n{line}"),
                 format!("{line}\n{line}\n{line}"),
@@ -517,13 +517,13 @@ mod tests {
                 format!("{line}\n\n{line}"),
             ),
         ] {
-            assert!(!looks_like_revision_of(&selection, &revision), "{revision}");
+            assert!(!looks_like_revision_of(&original, &revision), "{revision}");
         }
     }
 
     #[test]
     fn a_dropped_line_is_noticed_next_to_another_fix_or_a_similar_line() {
-        for (selection, revision) in [
+        for (original, revision) in [
             ("milk\neggs\nbread\ncheese", "milk\nbread\ncheese"),
             ("- milk\n- eggs\n- bread", "- milk\n- bread"),
             ("Dana, yes please\nJon, no please", "Dana, yes please"),
@@ -532,7 +532,7 @@ mod tests {
                 "We ship the new parser to staging this week\nMany thanks for all of the help with this",
             ),
         ] {
-            assert!(!looks_like_revision_of(selection, revision), "{revision}");
+            assert!(!looks_like_revision_of(original, revision), "{revision}");
         }
     }
 
@@ -546,7 +546,7 @@ mod tests {
 
     #[test]
     fn a_word_alone_on_a_wrapped_line_can_be_merged_or_removed() {
-        for (selection, revision) in [
+        for (original, revision) in [
             (
                 "I looked at the old importer and it does not work\nany more.",
                 "I looked at the old importer, and it does not work anymore.",
@@ -556,13 +556,13 @@ mod tests {
                 "We need to discuss the plan for next week.",
             ),
         ] {
-            assert!(looks_like_revision_of(selection, revision), "{revision}");
+            assert!(looks_like_revision_of(original, revision), "{revision}");
         }
     }
 
     #[test]
     fn a_reply_that_fixed_every_line_is_a_revision() {
-        for (selection, revision) in [
+        for (original, revision) in [
             (
                 "- fix login\n- add tets\n- update readme",
                 "- Fix login\n- Add tests\n- Update README",
@@ -583,15 +583,15 @@ mod tests {
                 "Hi Dana,\nI have a question.\nThanks",
             ),
         ] {
-            assert!(looks_like_revision_of(selection, revision), "{revision}");
+            assert!(looks_like_revision_of(original, revision), "{revision}");
         }
     }
 
     #[test]
     fn dropping_the_indentation_of_joined_lines_is_still_a_revision() {
-        let selection = "The importer have run\n                since Monday\n                without errors\n                or warnings.";
+        let original = "The importer have run\n                since Monday\n                without errors\n                or warnings.";
         assert!(looks_like_revision_of(
-            selection,
+            original,
             "The importer has run since Monday without errors or warnings."
         ));
     }

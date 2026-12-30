@@ -3,10 +3,10 @@ const ENDS_A_URL: [char; 9] = ['<', '>', '"', '`', '|', '{', '}', '\\', '^'];
 const PUNCTUATION_AFTER_A_URL: [char; 8] = ['.', ',', ';', ':', '!', '?', '\'', ']'];
 const LIST_AND_QUOTE_MARKERS: &str = "-*+.)> \t0123456789";
 
-pub fn keeps_code_and_addresses(selection: &str, revision: &str) -> bool {
+pub fn keeps_code_and_addresses(original: &str, revision: &str) -> bool {
     let mut copies = code_and_addresses(revision);
-    code_and_addresses(selection).iter().all(|original| {
-        let copy = copies.iter().position(|copy| copy == original);
+    code_and_addresses(original).iter().all(|kept| {
+        let copy = copies.iter().position(|copy| copy == kept);
         copy.map(|at| copies.swap_remove(at)).is_some()
     })
 }
@@ -149,14 +149,14 @@ mod tests {
     use super::*;
 
     fn assert_kept(cases: &[(&str, &str)]) {
-        for (selection, revision) in cases {
-            assert!(keeps_code_and_addresses(selection, revision), "{revision}");
+        for (original, revision) in cases {
+            assert!(keeps_code_and_addresses(original, revision), "{revision}");
         }
     }
 
     fn assert_changed(cases: &[(&str, &str)]) {
-        for (selection, revision) in cases {
-            assert!(!keeps_code_and_addresses(selection, revision), "{revision}");
+        for (original, revision) in cases {
+            assert!(!keeps_code_and_addresses(original, revision), "{revision}");
         }
     }
 

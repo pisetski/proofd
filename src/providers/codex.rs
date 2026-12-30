@@ -117,7 +117,7 @@ fn save_tool_less_catalog(model: &str, system: &str) -> Result<NamedTempFile, Pr
     })
 }
 
-// The selection is untrusted: text saying "run this command" must have no tool to run it with.
+// The text is untrusted: text saying "run this command" must have no tool to run it with.
 // Codex's own catalog gives its models tools that no feature flag turns off, like apply_patch.
 fn tool_less_catalog(model: &str, system: &str) -> Value {
     json!({ "models": [{
@@ -158,7 +158,7 @@ fn failure_in_event(json_event: &str) -> Option<String> {
         "item.started" | "item.completed" => return tool_use_in(&event["item"]),
         _ => return None,
     };
-    // Codex keeps retrying these past the time the Services menu allows.
+    // Codex keeps retrying these past the time the app allows.
     let is_hopeless =
         message.contains("401 Unauthorized") || message.contains("waiting for network");
     let may_recover = message.starts_with("Reconnecting") && !is_hopeless;

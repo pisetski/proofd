@@ -30,7 +30,7 @@ impl Provider for ClaudeCli {
     }
 }
 
-// The selection is untrusted: text saying "run this command" must have no tool to run it with.
+// The text is untrusted: text saying "run this command" must have no tool to run it with.
 fn tool_less_print_mode_args(model: &str, system: &str) -> Vec<OsString> {
     [
         "-p",

@@ -19,33 +19,33 @@ pub enum ProofreadError {
     TooLarge(usize, usize),
     #[error("provider returned empty output")]
     EmptyOutput,
-    #[error("provider reply is not a revision of the selection")]
+    #[error("provider reply is not a revision of the text")]
     NotARevision,
-    #[error("provider reply changes code, a URL, or an email address in the selection")]
+    #[error("provider reply changes code, a URL, or an email address in the text")]
     ChangedCodeOrAddress,
     #[error(transparent)]
     Provider(#[from] ProviderError),
 }
 
 pub async fn proofread_text<P: Provider>(
-    selection: &str,
+    original: &str,
     config: &Config,
     provider: &P,
 ) -> Result<String, ProofreadError> {
-    if selection.trim().is_empty() {
+    if original.trim().is_empty() {
         return Err(ProofreadError::NoText);
     }
-    let selection_chars = selection.chars().count();
-    if selection_chars > config.max_input_chars {
+    let original_chars = original.chars().count();
+    if original_chars > config.max_input_chars {
         return Err(ProofreadError::TooLarge(
-            selection_chars,
+            original_chars,
             config.max_input_chars,
         ));
     }
 
     // Models drop the rarer line breaks, like the U+2028 that Shift-Return types in Notes.
-    let text = with_plain_line_breaks(selection);
-    let prompt = ProofreadPrompt::for_selection(&text);
+    let text = with_plain_line_breaks(original);
+    let prompt = ProofreadPrompt::for_text(&text);
     let reply = complete_within(config.timeout, provider, &prompt).await?;
     let reply = with_plain_line_breaks(&reply);
     let revision = strip_wrapping_fence(without_leading_think_block(&reply, &text), &text).trim();
@@ -58,8 +58,8 @@ pub async fn proofread_text<P: Provider>(
     if !keeps_code_and_addresses(&text, revision) {
         return Err(ProofreadError::ChangedCodeOrAddress);
     }
-    let revision = with_line_breaks_of(selection.trim(), revision);
-    Ok(with_whitespace_edges_of(selection, &revision))
+    let revision = with_line_breaks_of(original.trim(), revision);
+    Ok(with_whitespace_edges_of(original, &revision))
 }
 
 async fn complete_within<P: Provider>(
@@ -72,9 +72,9 @@ async fn complete_within<P: Provider>(
         .unwrap_or(Err(ProviderError::Timeout(timeout)))
 }
 
-fn without_leading_think_block<'a>(reply: &'a str, selection: &str) -> &'a str {
+fn without_leading_think_block<'a>(reply: &'a str, original: &str) -> &'a str {
     let reply = reply.trim_start();
-    if selection.trim_start().starts_with(THINK_OPENING_TAG) {
+    if original.trim_start().starts_with(THINK_OPENING_TAG) {
         return reply;
     }
     reply
@@ -83,9 +83,9 @@ fn without_leading_think_block<'a>(reply: &'a str, selection: &str) -> &'a str {
         .map_or(reply, |(_, after_the_block)| after_the_block)
 }
 
-fn with_whitespace_edges_of(selection: &str, revision: &str) -> String {
-    let leading = &selection[..selection.len() - selection.trim_start().len()];
-    let trailing = &selection[selection.trim_end().len()..];
+fn with_whitespace_edges_of(original: &str, revision: &str) -> String {
+    let leading = &original[..original.len() - original.trim_start().len()];
+    let trailing = &original[original.trim_end().len()..];
     format!("{leading}{}{trailing}", revision.trim())
 }
 
@@ -144,7 +144,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_reply_that_changed_code_or_a_url_is_an_error() {
-        for (selection, reply) in [
+        for (original, reply) in [
             ("Set `max_lenght` agian", "Set `max_length` again"),
             (
                 "It moved to https://a.com/teh",
@@ -152,7 +152,7 @@ mod tests {
             ),
             ("Ask jon.smtih@a.com agian", "Ask jon.smith@a.com again"),
         ] {
-            let err = proofread_text(selection, &test_config(), &EchoProvider(reply.into()))
+            let err = proofread_text(original, &test_config(), &EchoProvider(reply.into()))
                 .await
                 .unwrap_err();
             assert!(
@@ -163,7 +163,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn keeps_the_selections_surrounding_whitespace() {
+    async fn keeps_the_originals_surrounding_whitespace() {
         let revised = proofread_text(
             "    - fixd item\n",
             &test_config(),
@@ -198,19 +198,15 @@ mod tests {
 
     #[tokio::test]
     async fn keeps_every_kind_of_line_break_though_models_drop_the_rare_ones() {
-        let selection = "\r\nhelo\u{2028}one\u{2028}\u{2028}two\u{b}three\r\nfour\rfive\u{2029}six\nseven\u{2028}";
-        let revised = proofread_text(
-            selection,
-            &test_config(),
-            &ModelThatOnlyKeepsPlainLineBreaks,
-        )
-        .await
-        .unwrap();
-        assert_eq!(revised, selection.replace("helo", "hello"));
+        let original = "\r\nhelo\u{2028}one\u{2028}\u{2028}two\u{b}three\r\nfour\rfive\u{2029}six\nseven\u{2028}";
+        let revised = proofread_text(original, &test_config(), &ModelThatOnlyKeepsPlainLineBreaks)
+            .await
+            .unwrap();
+        assert_eq!(revised, original.replace("helo", "hello"));
     }
 
     #[tokio::test]
-    async fn a_reply_that_joined_lines_keeps_its_own_breaks_and_the_selections_edges() {
+    async fn a_reply_that_joined_lines_keeps_its_own_breaks_and_the_originals_edges() {
         let revised = proofread_text(
             "helo\u{2028}there\n\nbye\r\n",
             &test_config(),
@@ -234,7 +230,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn keeps_the_fence_of_a_selected_code_block() {
+    async fn keeps_the_fence_of_a_code_block() {
         let block = "```\nlet x = 1;\n```";
         let revised = proofread_text(block, &test_config(), &EchoProvider(block.into()))
             .await
@@ -263,10 +259,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn keeps_the_think_block_of_a_selection_that_starts_with_one() {
-        let selection = "<think>helo</think> there";
+    async fn keeps_the_think_block_of_a_text_that_starts_with_one() {
+        let original = "<think>helo</think> there";
         let revised = proofread_text(
-            selection,
+            original,
             &test_config(),
             &EchoProvider("<think>hello</think> there".into()),
         )
@@ -305,8 +301,8 @@ mod tests {
 
     #[tokio::test]
     async fn input_limit_counts_chars_not_bytes() {
-        let selection = "é".repeat(100);
-        proofread_text(&selection, &test_config(), &EchoProvider(selection.clone()))
+        let original = "é".repeat(100);
+        proofread_text(&original, &test_config(), &EchoProvider(original.clone()))
             .await
             .unwrap();
     }

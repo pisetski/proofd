@@ -83,7 +83,7 @@ fn run_args(version: OpencodeVersion, model: &str, title: &str, sandbox: &Path) 
     args
 }
 
-// The selection is untrusted: text saying "run this command" must have no tool to run it with.
+// The text is untrusted: text saying "run this command" must have no tool to run it with.
 fn tool_less_agent_config(version: OpencodeVersion, system: &str) -> String {
     let mut config = serde_json::json!({
         "agent": {

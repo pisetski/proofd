@@ -111,8 +111,8 @@ async fn proofread_stdin() -> Result<(), Failure> {
     let config = config::load(config_path.as_deref())?;
 
     // Read before the signal handlers replace the default ones, which end a proofd that is waiting.
-    let mut selection = String::new();
-    std::io::stdin().read_to_string(&mut selection)?;
+    let mut text = String::new();
+    std::io::stdin().read_to_string(&mut text)?;
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
 
@@ -122,12 +122,12 @@ async fn proofread_stdin() -> Result<(), Failure> {
         config_path
             .as_ref()
             .map_or_else(|| "<none>".to_string(), |path| path.display().to_string()),
-        selection.chars().count()
+        text.chars().count()
     );
     let provider = AnyProvider::from_config(config.provider.clone());
     let started = Instant::now();
     let revision = tokio::select! {
-        revision = proofread_text(&selection, &config, &provider) => revision?,
+        revision = proofread_text(&text, &config, &provider) => revision?,
         _ = terminate.recv() => return Err(Failure::Stopped("SIGTERM")),
         _ = interrupt.recv() => return Err(Failure::Stopped("SIGINT")),
     };

@@ -111,10 +111,7 @@ fn openai_compat_ignores_proxy_settings_so_the_text_stays_on_this_mac() {
         &[("HTTP_PROXY", &proxy_url), ("ALL_PROXY", &proxy_url)],
     );
 
-    assert!(
-        proxy.accept().is_err(),
-        "the selection was sent to the proxy"
-    );
+    assert!(proxy.accept().is_err(), "the text was sent to the proxy");
     assert!(out.status.success(), "stderr: {}", text(&out.stderr));
     server.join().unwrap();
 }
