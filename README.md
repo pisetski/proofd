@@ -98,13 +98,14 @@ own account. It never signs in for you, and the provider's terms and usage limit
 
 ## Supported apps
 
-| App                               | Status        | Notes                                            |
-| --------------------------------- | ------------- | ------------------------------------------------ |
-| Mail, Notes, Safari, TextEdit     | Works         |                                                  |
-| Slack                             | Works         | In its app and in browsers like Chrome           |
-| Microsoft Teams                   | Works         | Links [can break](docs/guide.md#microsoft-teams) |
-| Slack in Safari or Firefox        | Not supported |                                                  |
-| Excel, Google Docs, VS Code, Word | Not tested    |                                                  |
+| App                           | Status        | Notes                                            |
+| ----------------------------- | ------------- | ------------------------------------------------ |
+| Mail, Notes, Safari, TextEdit | Works         |                                                  |
+| Slack                         | Works         | In its app and in browsers like Chrome           |
+| Microsoft Teams               | Works         | Links [can break](docs/guide.md#microsoft-teams) |
+| Slack in Safari or Firefox    | Not supported |                                                  |
+| Excel, Google Docs, VS Code   | Not supported | proofd shows an error and keeps your copy        |
+| Word                          | Not tested    |                                                  |
 
 Tested on macOS 13, 15, and 26, not yet on 27. If you've tried another app,
 [open an issue](https://github.com/pisetski/proofd/issues) so it can be added here.
