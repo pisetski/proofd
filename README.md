@@ -63,14 +63,15 @@ echo "helo world" | proofd
 
 ## Models
 
-| Model                              | Your text goes to                                     | Time per sentence             |
-| ---------------------------------- | ----------------------------------------------------- | ----------------------------- |
-| Qwen3 4B in llama.cpp (default)    | Nowhere, stays on your Mac                            | 0.4 s                         |
-| Claude Sonnet, through Claude Code | Anthropic                                             | 1 s                           |
-| Any OpenCode model                 | OpenCode and its provider, or the provider you set up | 2 s more than the model takes |
-| GPT-6-Luna, through Codex          | OpenAI                                                | 3 s                           |
+| Model                              | Your text goes to                                     | Time per sentence               |
+| ---------------------------------- | ----------------------------------------------------- | ------------------------------- |
+| Qwen3 4B in llama.cpp (default)    | Nowhere, stays on your Mac                            | 0.3 s                           |
+| Claude Sonnet, through Claude Code | Anthropic                                             | 0.8 s                           |
+| Any OpenCode model                 | OpenCode and its provider, or the provider you set up | 1.5 s more than the model takes |
+| GPT-6-Luna, through Codex          | OpenAI                                                | 3 s                             |
 
-Approximate times on an M1 Pro. The first use takes longer while a local model loads.
+[Median times](benchmark/timing-results.md) on an M1 Pro. The first use takes longer while a local
+model loads.
 
 You can [switch](docs/guide.md#change-the-model) at any time. proofd also works with
 [LM Studio](docs/guide.md#lm-studio), [other local servers](docs/guide.md#another-local-model),
@@ -113,8 +114,8 @@ Tested on macOS 13, 15, and 26, not yet on 27. If you've tried another app,
 - proofd can't correct [some content](docs/guide.md#what-proofd-doesnt-correct), such as part of a
   note that includes an image. It shows an error and doesn't change the clipboard.
 - By default, proofd corrects up to 4,000 characters at a time and stops after 25 seconds.
-  Qwen3 4B takes about 21 seconds for that much text on an M1 Pro, so select less text on a
-  slower Mac.
+  Qwen3 4B takes [about 24 seconds](benchmark/timing-results.md) for that much text on an M1 Pro,
+  so select less text, especially on a slower Mac.
 - Only English has been benchmarked. Results in other languages depend on the model.
 - DeepL's Mac app uses the same shortcut. If you have both, change it in DeepL's settings.
 
