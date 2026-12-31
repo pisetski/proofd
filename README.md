@@ -1,43 +1,45 @@
 # proofd
 
-Select text in a macOS app and press <kbd>Command</kbd> <kbd>C</kbd> twice. proofd fixes the
-typos and grammar, shows what changed, and <kbd>Command</kbd> <kbd>V</kbd> pastes the result.
-It uses a local model, Claude Code, Codex, or OpenCode.
+proofd is a macOS app that corrects typos and grammar in the text you select. Press
+<kbd>Command</kbd> <kbd>C</kbd> twice, check the changes, and press <kbd>Command</kbd>
+<kbd>V</kbd> to paste the corrected text. It uses an AI model that runs on your Mac, or Claude
+Code, Codex, or OpenCode.
 
 ![A message with four grammar mistakes is copied twice, corrected in a card by the pointer, and pasted back with its link and bold text](docs/demo.gif)
 
 <sub>Real speed, with the default model on an M1 Pro.</sub>
 
-- **Private by default.** A local model does the work, so your text stays on your Mac unless
+- **Private by default.** The default model runs on your Mac, so your text stays there unless
   you choose a cloud model. proofd has no telemetry.
-- **Made to fix errors only.** The model is told to keep your tone and wording.
+- **Made to correct errors only.** The model is told to keep your tone and wording.
 - **Keeps your formatting,** along with links, mentions, and emoji.
-- **Checks every reply.** If the model changes a digit or drops a paragraph, proofd rejects the
-  reply, and also one that looks like a refusal or a rewrite.
+- **Checks every reply.** proofd rejects a reply that changes a digit, drops a paragraph, or
+  looks like a refusal or a rewrite.
 
 ## Install
 
-You need macOS 13 or later.
+You need macOS 13 or later. Run this command in Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/pisetski/proofd/main/contrib/install.sh | bash
 ```
 
-The app isn't notarized, so Apple hasn't scanned it. You can read the
-[installer](contrib/install.sh) first, or build the app from source with Xcode Command Line
-Tools and [Rust](https://rustup.rs) 1.88 or newer:
+The app isn't notarized, so Apple hasn't scanned it. Before you install it, you can read the
+[installer](contrib/install.sh) and the list of [installed files](docs/guide.md#installed-files).
+You can also build the app from source with Xcode Command Line Tools and
+[Rust](https://rustup.rs) 1.88 or newer:
 
 ```sh
 git clone https://github.com/pisetski/proofd && cd proofd
 make install
 ```
 
-Both ask which model to use. If you already use Claude Code, Codex, or OpenCode, choose it and
-you're ready.
+Either way, the installer asks which model to use. If you already use Claude Code, Codex, or
+OpenCode, choose it. It needs no other setup.
 
-The default is Qwen3 4B, which runs on your Mac. Before the first use, and again after a
-restart, [start it in llama.cpp](docs/guide.md#set-up-a-local-model). It's a 2.5 GB download
-and uses about 4 GB of memory.
+The default is Qwen3 4B, which runs on your Mac and needs a
+[separate setup](docs/guide.md#set-up-a-local-model). It's a 2.5 GB download, uses about 4 GB of
+memory, and has to be started again after a restart.
 
 ## Use
 
@@ -61,12 +63,12 @@ echo "helo world" | proofd
 
 ## Models
 
-| Model                              | Your text goes to                          | Time per sentence             |
-| ---------------------------------- | ------------------------------------------ | ----------------------------- |
-| Qwen3 4B in llama.cpp (default)    | Nowhere, stays on your Mac                 | 0.4 s                         |
-| Claude Sonnet, through Claude Code | Anthropic                                  | 1 s                           |
-| Any OpenCode model                 | OpenCode, or the provider you set up in it | 2 s more than the model takes |
-| GPT-6-Luna, through Codex          | OpenAI                                     | 3 s                           |
+| Model                              | Your text goes to                                     | Time per sentence             |
+| ---------------------------------- | ----------------------------------------------------- | ----------------------------- |
+| Qwen3 4B in llama.cpp (default)    | Nowhere, stays on your Mac                            | 0.4 s                         |
+| Claude Sonnet, through Claude Code | Anthropic                                             | 1 s                           |
+| Any OpenCode model                 | OpenCode and its provider, or the provider you set up | 2 s more than the model takes |
+| GPT-6-Luna, through Codex          | OpenAI                                                | 3 s                           |
 
 Approximate times on an M1 Pro. The first use takes longer while a local model loads.
 
@@ -74,23 +76,23 @@ You can [switch](docs/guide.md#change-the-model) at any time. proofd also works 
 [LM Studio](docs/guide.md#lm-studio), [other local servers](docs/guide.md#another-local-model),
 and [hosted services](docs/guide.md#a-hosted-service) that have an OpenAI-compatible API.
 
-For Claude Code, Codex, and OpenCode, proofd runs the CLI you installed, under your own
-account. It never signs in for you, and the provider's terms and usage limits apply.
+For Claude Code, Codex, and OpenCode, proofd runs the command-line tool you installed, under your
+own account. It never signs in for you, and the provider's terms and usage limits apply.
 
 ## Privacy
 
 - Your text goes only to the model you choose. proofd never switches to a cloud model
   by itself.
-- It has no telemetry, turns it off in Claude Code and Codex, and needs no Accessibility
-  permission.
-- It reads your clipboard only after you copy twice, even if that was by accident. It skips
-  passwords that a password manager marked as such.
-- To [notice a double copy](docs/guide.md#how-it-notices-a-double-copy), it runs in the
+- It has no telemetry, and it turns off telemetry in Claude Code and Codex.
+- It doesn't need Accessibility permission.
+- It reads your clipboard only after you copy twice, including by accident. It doesn't read text
+  that a password manager marked as a password.
+- To [detect a double copy](docs/guide.md#how-it-detects-a-double-copy), it runs in the
   background, checks whether <kbd>Command</kbd> is down, and counts key presses. It doesn't
   read which other keys you press.
 - It keeps no history, only a log of errors. An error from the model's provider can quote
   your text.
-- It turns off the model's tools, so copied text shouldn't be able to run commands.
+- It turns off the model's tools to keep instructions in copied text from running commands.
 - If you use [LM Studio](docs/guide.md#lm-studio), it can save your text in its own logs.
 
 ## Supported apps
@@ -108,10 +110,11 @@ Tested on macOS 13, 15, and 26, not yet on 27. If you've tried another app,
 
 ## Limitations
 
-- [Some copies](docs/guide.md#what-it-leaves-alone) can't be corrected, like part of a note with
-  an image in it. proofd says so and leaves the clipboard alone.
-- A text can have up to 4,000 characters. That takes Qwen3 4B about 21 seconds on an M1 Pro,
-  and proofd stops at 25, so use less text on a slower Mac.
+- proofd can't correct [some content](docs/guide.md#what-proofd-doesnt-correct), such as part of a
+  note that includes an image. It shows an error and doesn't change the clipboard.
+- By default, proofd corrects up to 4,000 characters at a time and stops after 25 seconds.
+  Qwen3 4B takes about 21 seconds for that much text on an M1 Pro, so select less text on a
+  slower Mac.
 - Only English has been benchmarked. Results in other languages depend on the model.
 - DeepL's Mac app uses the same shortcut. If you have both, change it in DeepL's settings.
 
