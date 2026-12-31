@@ -368,7 +368,7 @@ fn a_local_model_that_is_not_served_yet_gets_a_link_to_the_guide() {
     let guide = include_str!("../docs/guide.md");
     assert!(guide.contains("\n## Set up a local model\n"));
     assert!(guide.contains(&format!(
-        "\nllama-server -hf {LOCAL_MODEL} -c 8192 --port 9931 --cors-origins localhost\n"
+        "\nllama-server -hf {LOCAL_MODEL} -c 8192 -np 1 --cache-ram 0 --port 9931 --cors-origins localhost\n"
     )));
 }
 

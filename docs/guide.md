@@ -24,7 +24,7 @@ server with Qwen3 4B. The first start downloads the model (2.5 GB).
 
 ```sh
 brew install llama.cpp
-llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M -c 8192 --port 9931 --cors-origins localhost
+llama-server -hf unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M -c 8192 -np 1 --cache-ram 0 --port 9931 --cors-origins localhost
 ```
 
 Keep the Terminal window open while you use proofd, because closing it stops the server. After a
@@ -43,6 +43,8 @@ The `llama-server` options do the following:
 
 - `-c 8192` limits the context to 8,192 tokens, which takes about 1.2 GB of memory on top of the
   model. If you raise `max_input_chars` in the settings, raise it as well.
+- `-np 1 --cache-ram 0` keeps only the last text in memory. Without them, the server can use several
+  more gigabytes over time.
 - `--cors-origins localhost` keeps websites from using the server.
 
 You can also use [another local server](#another-local-model).
