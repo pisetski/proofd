@@ -92,6 +92,12 @@ static void waitFor(NSTimeInterval seconds) {
     [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
 }
 
+static void waitForTheCardToMove(void) {
+    NSRect before = shown.frame;
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2];
+    while (NSEqualRects(shown.frame, before) && deadline.timeIntervalSinceNow > 0) waitFor(0.005);
+}
+
 static void expectTheCardToFollowTheCursor(void) {
     NSRect screen = [NSScreen screens].firstObject.visibleFrame;
     cursor = NSMakePoint(NSMidX(screen), NSMidY(screen));
@@ -146,7 +152,7 @@ static void expectTheCardToStayByTheCursorWhileItOpens(void) {
     for (NSUInteger step = 0; step < 6; step++) {
         cursor.x -= 20;
         cursor.y += 10;
-        waitFor(0.035);
+        waitForTheCardToMove();
         NSPoint offset = NSMakePoint(NSMinX(shown.frame) - cursor.x, cursor.y - NSMaxY(shown.frame));
         expect(fabs(offset.x - right) <= 1 && fabs(offset.y - below) <= 1, [NSString stringWithFormat:@"the card is at %@ from the cursor while it opens", NSStringFromPoint(offset)]);
         CGFloat moved = fabs(spinnerFromTop() - fromTop);
