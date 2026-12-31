@@ -5,9 +5,14 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
+static const NSTimeInterval kLongestWait = 10;
+
 static KeyCounts keys;
+static NSUInteger looksAtTheKeys;
 static NSInteger changeCount;
 static NSPoint cursor;
+static NSUInteger looksAtTheCursor;
+static CFTimeInterval stoppedClock;
 static NSPanel *shown;
 static BOOL reducesMotion;
 static NSEventModifierFlags heldModifiers;
@@ -15,7 +20,12 @@ static NSString *announced;
 static BOOL pressesAKeyAsTheCardOpens;
 
 KeyCounts keyCounts(void) {
+    looksAtTheKeys++;
     return keys;
+}
+
+CFTimeInterval CACurrentMediaTime(void) {
+    return stoppedClock ?: [NSProcessInfo processInfo].systemUptime;
 }
 
 void NSAccessibilityPostNotificationWithUserInfo(id element, NSAccessibilityNotificationName notification, NSDictionary *userInfo) {
@@ -33,6 +43,7 @@ static void takeThePlaceOfTheCursor(void) {
     method_setImplementation(class_getClassMethod([NSEvent class], @selector(mouseLocation)), imp_implementationWithBlock(^NSPoint(Class class) {
         if (pressesAKeyAsTheCardOpens) keys.presses++;
         pressesAKeyAsTheCardOpens = NO;
+        looksAtTheCursor++;
         return cursor;
     }));
 }
@@ -57,6 +68,38 @@ static void takeThePlaceOfTheModifierKeys(void) {
     }));
 }
 
+static void waitFor(NSTimeInterval seconds) {
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
+}
+
+static BOOL becomesTrue(BOOL (^condition)(void)) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:kLongestWait];
+    while (!condition() && deadline.timeIntervalSinceNow > 0) waitFor(0.005);
+    return condition();
+}
+
+static void waitForALookAtTheKeys(void) {
+    NSUInteger before = looksAtTheKeys;
+    becomesTrue(^BOOL { return looksAtTheKeys > before; });
+}
+
+static void waitForALookAtTheCursor(void) {
+    NSUInteger before = looksAtTheCursor;
+    becomesTrue(^BOOL { return looksAtTheCursor > before; });
+}
+
+static void moveCursorTo(CGFloat x, CGFloat y) {
+    cursor = NSMakePoint(x, y);
+    waitForALookAtTheCursor();
+}
+
+static void letTheCardOpen(void) {
+    waitForALookAtTheCursor();
+    stoppedClock = CACurrentMediaTime() + 1;
+    waitForALookAtTheCursor();
+    stoppedClock = 0;
+}
+
 static BOOL closesAfter(dispatch_block_t action) {
     __block BOOL closed = NO;
     id observer = [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
@@ -67,10 +110,10 @@ static BOOL closesAfter(dispatch_block_t action) {
         closed = NO;
         [releasedOnceFinished finishWithReview:@[[Stretch stretchOf:StretchAdded text:@"hello"]]];
     }
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+    waitFor(0.3);
     expect(!closed, @"the card stays open for a review");
     action();
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];
+    waitForALookAtTheKeys();
     [[NSNotificationCenter defaultCenter] removeObserver:observer];
     return closed;
 }
@@ -83,47 +126,9 @@ static void expectAKeyPressedAsTheCardOpensToCloseIt(void) {
     }];
     pressesAKeyAsTheCardOpens = YES;
     [indicator finishWithReview:@[[Stretch stretchOf:StretchAdded text:@"hello"]]];
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];
+    waitForALookAtTheKeys();
     [[NSNotificationCenter defaultCenter] removeObserver:observer];
     expect(closed, @"a ⌘V pressed as the card opens closes it");
-}
-
-static void waitFor(NSTimeInterval seconds) {
-    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
-}
-
-static void waitForTheCardToMove(void) {
-    NSRect before = shown.frame;
-    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2];
-    while (NSEqualRects(shown.frame, before) && deadline.timeIntervalSinceNow > 0) waitFor(0.005);
-}
-
-static void expectTheCardToFollowTheCursor(void) {
-    NSRect screen = [NSScreen screens].firstObject.visibleFrame;
-    cursor = NSMakePoint(NSMidX(screen), NSMidY(screen));
-    CursorBusyIndicator *indicator = [[CursorBusyIndicator alloc] init];
-    [indicator finishWithReview:@[[Stretch stretchOf:StretchAdded text:@"hello there, this is a card wide enough to reach the edge"]]];
-    waitFor(0.5);
-    NSRect before = shown.frame;
-    cursor.x -= 60;
-    cursor.y += 40;
-    waitFor(0.1);
-    expect(NSEqualRects(shown.frame, NSOffsetRect(before, -60, 40)), [NSString stringWithFormat:@"the card follows the cursor from %@ to %@", NSStringFromRect(before), NSStringFromRect(shown.frame)]);
-
-    CGFloat last = NSMinX(shown.frame);
-    for (CGFloat x = cursor.x; x < NSMaxX(screen); x += 40) {
-        cursor.x = x;
-        waitFor(0.05);
-        expect(NSMinX(shown.frame) - last > -1, [NSString stringWithFormat:@"the card doesn't jump back as the cursor nears the edge, at %g", x]);
-        expect(NSContainsRect(screen, shown.frame), [NSString stringWithFormat:@"the card stays on the screen at %g", x]);
-        last = NSMinX(shown.frame);
-    }
-    for (CGFloat y = cursor.y; y > NSMinY(screen); y -= 40) {
-        cursor.y = y;
-        waitFor(0.05);
-        expect(!NSPointInRect(cursor, shown.frame), [NSString stringWithFormat:@"the card doesn't cover the cursor at %g", y]);
-        expect(NSContainsRect(screen, shown.frame), [NSString stringWithFormat:@"the card stays on the screen at height %g", y]);
-    }
 }
 
 static NSView *viewIn(NSView *view, Class kind) {
@@ -133,6 +138,31 @@ static NSView *viewIn(NSView *view, Class kind) {
         if (found) return found;
     }
     return nil;
+}
+
+static void expectTheCardToFollowTheCursor(void) {
+    NSRect screen = [NSScreen screens].firstObject.visibleFrame;
+    cursor = NSMakePoint(NSMidX(screen), NSMidY(screen));
+    CursorBusyIndicator *indicator = [[CursorBusyIndicator alloc] init];
+    [indicator finishWithReview:@[[Stretch stretchOf:StretchAdded text:@"hello there, this is a card wide enough to reach the edge"]]];
+    letTheCardOpen();
+    expect(NSEqualSizes(shown.frame.size, viewIn(shown.contentView, [ReviewView class]).frame.size), @"the card opens to its full size");
+    NSRect before = shown.frame;
+    moveCursorTo(cursor.x - 60, cursor.y + 40);
+    expect(NSEqualRects(shown.frame, NSOffsetRect(before, -60, 40)), [NSString stringWithFormat:@"the card follows the cursor from %@ to %@", NSStringFromRect(before), NSStringFromRect(shown.frame)]);
+
+    CGFloat last = NSMinX(shown.frame);
+    for (CGFloat x = cursor.x; x < NSMaxX(screen); x += 40) {
+        moveCursorTo(x, cursor.y);
+        expect(NSMinX(shown.frame) - last > -1, [NSString stringWithFormat:@"the card doesn't jump back as the cursor nears the edge, at %g", x]);
+        expect(NSContainsRect(screen, shown.frame), [NSString stringWithFormat:@"the card stays on the screen at %g", x]);
+        last = NSMinX(shown.frame);
+    }
+    for (CGFloat y = cursor.y; y > NSMinY(screen); y -= 40) {
+        moveCursorTo(cursor.x, y);
+        expect(!NSPointInRect(cursor, shown.frame), [NSString stringWithFormat:@"the card doesn't cover the cursor at %g", y]);
+        expect(NSContainsRect(screen, shown.frame), [NSString stringWithFormat:@"the card stays on the screen at height %g", y]);
+    }
 }
 
 static CGFloat spinnerFromTop(void) {
@@ -149,10 +179,10 @@ static void expectTheCardToStayByTheCursorWhileItOpens(void) {
     NSUInteger sizes = 0;
     CGFloat fromTop = spinnerFromTop();
     CGFloat width = NSWidth(shown.frame);
+    stoppedClock = CACurrentMediaTime();
     for (NSUInteger step = 0; step < 6; step++) {
-        cursor.x -= 20;
-        cursor.y += 10;
-        waitForTheCardToMove();
+        moveCursorTo(cursor.x - 20, cursor.y + 10);
+        stoppedClock += 0.03;
         NSPoint offset = NSMakePoint(NSMinX(shown.frame) - cursor.x, cursor.y - NSMaxY(shown.frame));
         expect(fabs(offset.x - right) <= 1 && fabs(offset.y - below) <= 1, [NSString stringWithFormat:@"the card is at %@ from the cursor while it opens", NSStringFromPoint(offset)]);
         CGFloat moved = fabs(spinnerFromTop() - fromTop);
@@ -160,6 +190,7 @@ static void expectTheCardToStayByTheCursorWhileItOpens(void) {
         sizes += NSWidth(shown.frame) > width;
         width = NSWidth(shown.frame);
     }
+    stoppedClock = 0;
     expect(sizes >= 3, @"the card grows step by step");
 }
 
@@ -210,8 +241,7 @@ static void expectTheOutcomeToReplaceTheSpinner(void) {
     CursorBusyIndicator *indicator = [[CursorBusyIndicator alloc] init];
     expect(viewIn(shown.contentView, [NSProgressIndicator class]) != nil, @"a spinner shows that proofd works");
     [indicator finishWithNoChanges];
-    waitFor(0.2);
-    expect(viewIn(shown.contentView, [NSProgressIndicator class]) == nil, @"the spinner goes away");
+    expect(becomesTrue(^BOOL { return viewIn(shown.contentView, [NSProgressIndicator class]) == nil; }), @"the spinner goes away");
     NSString *noChanges = ((NSImageView *)viewIn(shown.contentView, [NSImageView class])).image.accessibilityDescription;
     indicator = [[CursorBusyIndicator alloc] init];
     [indicator finishWithFailure:@"Timed out"];
@@ -242,13 +272,11 @@ static void expectTheOriginalWhileOptionIsHeld(void) {
     waitFor(0.3);
     expect([card.shownText isEqualToString:@"if the test passes"], card.shownText);
     heldModifiers = NSEventModifierFlagOption;
-    waitFor(0.15);
-    expect([card.shownText isEqualToString:@"if the test pass"], @"holding ⌥ shows the original");
+    expect(becomesTrue(^BOOL { return [card.shownText isEqualToString:@"if the test pass"]; }), @"holding ⌥ shows the original");
     heldModifiers = NSEventModifierFlagCommand;
-    waitFor(0.15);
-    expect([card.shownText isEqualToString:@"if the test passes"], @"letting go of ⌥ brings the corrected text back");
+    expect(becomesTrue(^BOOL { return [card.shownText isEqualToString:@"if the test passes"]; }), @"letting go of ⌥ brings the corrected text back");
     keys.presses++;
-    waitFor(0.15);
+    waitForALookAtTheKeys();
     heldModifiers = NSEventModifierFlagOption;
     waitFor(0.15);
     expect([card.shownText isEqualToString:@"if the test passes"], @"a closed card no longer looks at ⌥");
