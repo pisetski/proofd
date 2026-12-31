@@ -9,7 +9,12 @@ static const useconds_t kKeyDelay = 8000;
 static NSString *const kNotes = @"com.apple.Notes";
 static NSString *const kTextEdit = @"com.apple.TextEdit";
 static NSString *const kSafari = @"com.apple.Safari";
+static NSString *const kExcel = @"com.microsoft.Excel";
+static NSString *const kVSCode = @"com.microsoft.VSCode";
+static NSString *const kChrome = @"com.google.Chrome";
 static NSString *const kProofd = @"io.github.pisetski.proofd";
+// Google's own sample, which anyone can read but not edit.
+static NSString *const kGoogleDoc = @"https://docs.google.com/document/d/195j9eDD3ccgjQRttHhJPymLJUCOUjs-jmwTrekvdjFE/edit";
 static NSString *const kTable = @"\uFFFC";
 static NSString *const kTwoItems = @"Buy milk for teh ofice\nCall teh bank";
 static NSString *const kNestedItems = @"Open teh door\nTake teh keys\nClose teh door";
@@ -130,10 +135,11 @@ static const CGKeyCode kReturnKey = 36, kTabKey = 48, kCommandKey = 55, kC = 8;
 static void press(NSString *shortcut) {
     NSDictionary<NSString *, NSNumber *> *modifiers = @{
         @"cmd": @(kCGEventFlagMaskCommand), @"shift": @(kCGEventFlagMaskShift),
+        @"ctrl": @(kCGEventFlagMaskControl), @"alt": @(kCGEventFlagMaskAlternate),
     };
     NSDictionary<NSString *, NSNumber *> *keys = @{
         @"a": @0, @"h": @4, @"v": @9, @"b": @11, @"9": @25, @"7": @26, @"8": @28, @"u": @32, @"l": @37, @"n": @45,
-        @"tab": @(kTabKey),
+        @"tab": @(kTabKey), @"c": @(kC), @"i": @34, @"escape": @53, @"home": @115, @"f2": @120, @"right": @124, @"down": @125, @"up": @126,
     };
     NSArray<NSString *> *parts = [shortcut componentsSeparatedByString:@"+"];
     CGEventFlags flags = 0;
@@ -200,6 +206,11 @@ static void copyOnce(void) {
     holdCommandDuring(^{ pressCAndWaitForTheCopy(); });
 }
 
+// Excel names one type after an address in memory, a new one for each copy.
+static NSArray<NSPasteboardType> *copiedTypes(void) {
+    return [clipboard().types filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT SELF CONTAINS '.0x'"]];
+}
+
 static NSAttributedString *copiedRichText(void) {
     NSData *rtf = [clipboard() dataForType:NSPasteboardTypeRTF], *rtfd = [clipboard() dataForType:NSPasteboardTypeRTFD];
     if (rtf) return [[NSAttributedString alloc] initWithRTF:rtf documentAttributes:nil];
@@ -232,6 +243,13 @@ static void pressCTwiceAndExpectProofdToShow(NSString *text) {
         becomesTrue(kLongestWaitForAResult, ^BOOL { return (shown = textsShownByProofd()).count > 0; });
     }
     if (![shown containsObject:text]) failCase([NSString stringWithFormat:@"  proofd shows \"%@\" instead of \"%@\"", [shown componentsJoinedByString:@" "], text]);
+}
+
+static void expectProofdToRefuseTheCopy(void) {
+    NSArray *types = copiedTypes();
+    NSString *text = copiedText();
+    pressCTwiceAndExpectProofdToShow(@"Unsupported format");
+    if (![copiedTypes() isEqual:types] || ![copiedText() isEqual:text]) failCase(@"  the clipboard changed");
 }
 
 static void proofread(void) {
@@ -311,7 +329,7 @@ static void expectTextEdit(NSString *expected) {
 
 // A dialog left open would fail the next cases too.
 static void quitApps(void) {
-    for (NSString *bundleID in @[kNotes, kTextEdit, kSafari]) {
+    for (NSString *bundleID in @[kNotes, kTextEdit, kSafari, kExcel, kVSCode, kChrome]) {
         NSRunningApplication *app = [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID].firstObject;
         [app forceTerminate];
         becomesTrue(kLongestWait, ^BOOL { return !app || app.terminated; });
@@ -443,11 +461,90 @@ static NSString *proofreadPageEndingWith(NSString *lineBreak) {
     return [@[text, styles] componentsJoinedByString:lineBreak];
 }
 
+static void openWorkbook(NSString *workbook) {
+    openWith(kExcel, @[workbook]);
+    NSSet<NSString *> *answers = [NSSet setWithArray:@[
+        @"Skip to read-only mode", @"Try later", @"Next", @"No, don't send optional data", @"Accept", @"Done",
+    ]];
+    waitUntil(@"the workbook is open", ^BOOL {
+        id excel = elementOf(kExcel);
+        for (id button in [elementsIn(excel, @"AXRadioButton") arrayByAddingObjectsFromArray:elementsIn(excel, @"AXButton")]) {
+            BOOL isAnswer = [answers containsObject:valueOf(button, @"AXTitle") ?: @""] || [answers containsObject:valueOf(button, @"AXDescription") ?: @""];
+            if (isAnswer) AXUIElementPerformAction((__bridge AXUIElementRef)button, kAXPressAction);
+        }
+        return [valueOf(valueOf(excel, @"AXFocusedWindow"), @"AXTitle") hasPrefix:@"workbook"];
+    });
+}
+
+// While an app or a page loads, it ignores the keyboard.
+static void selectAndCopy(NSString *shortcuts, NSString *text) {
+    [clipboard() clearContents];
+    // proofd would take the change above and the copy below for a double copy.
+    [NSThread sleepForTimeInterval:kTooLongForADoubleCopy];
+    waitUntil([NSString stringWithFormat:@"this is copied: %@", text], ^BOOL {
+        for (NSString *shortcut in [shortcuts componentsSeparatedByString:@" "]) press(shortcut);
+        press(@"cmd+c");
+        return becomesTrue(1, ^BOOL { return [copiedText() isEqual:text]; });
+    });
+}
+
+static void openInVSCode(NSString *name, NSString *text) {
+    NSString *file = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
+    [text writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    openDocument(file, kVSCode);
+}
+
+static void checkMoreApps(NSString *workbook) {
+    void (^checkExcel)(NSString *, NSString *, NSString *) = ^(NSString *selection, NSString *shortcuts, NSString *copied) {
+        check([NSString stringWithFormat:@"Excel: %@ is refused, and the clipboard stays", selection], ^{
+            openWorkbook(workbook);
+            selectAndCopy([@"escape ctrl+home " stringByAppendingString:shortcuts], copied);
+            expectProofdToRefuseTheCopy();
+        });
+    };
+    checkExcel(@"range of cells", @"cmd+a", @"Teh name\tStatus\r\nteh ofice\tPaid at teh bank\r\n1200\tteh ofice is open");
+    checkExcel(@"cell with a link", @"down", @"teh ofice");
+    checkExcel(@"cell with a number", @"down down", @"1200");
+    checkExcel(@"cell with a formula", @"down down right", @"teh ofice is open");
+    checkExcel(@"text in a cell", @"down right f2 cmd+a", @"Paid at teh bank");
+
+    NSString *text = @"Send teh report to teh ofice.\nCall teh bank.\n";
+    NSString *markdown = @"# Teh plan\n\nSend **teh report** to [teh ofice](https://example.com/ana).\n\n- Book teh room\n- Call Ana\n";
+    NSString *code = @"def go():\n    # Open teh door\n    return \"teh ofice\"\n";
+    void (^checkVSCode)(NSString *, NSString *, NSString *, NSString *, NSString *) = ^(NSString *selection, NSString *file, NSString *content, NSString *shortcuts, NSString *copied) {
+        check([NSString stringWithFormat:@"VS Code: %@ is refused, and the clipboard stays", selection], ^{
+            openInVSCode(file, content);
+            selectAndCopy([@"escape " stringByAppendingString:shortcuts], copied);
+            expectProofdToRefuseTheCopy();
+        });
+    };
+    checkVSCode(@"plain text", @"text.txt", text, @"cmd+a", text);
+    checkVSCode(@"Markdown", @"markdown.md", markdown, @"cmd+a", markdown);
+    checkVSCode(@"code", @"code.py", code, @"cmd+a", code);
+    checkVSCode(@"line copied without a selection", @"text.txt", text, @"cmd+up", @"Send teh report to teh ofice.\n");
+    checkVSCode(@"text copied with two cursors", @"text.txt", text, @"cmd+up shift+down shift+down shift+alt+i shift+home", @"Send teh report to teh ofice.\nCall teh bank.");
+
+    check(@"Google Docs in Chrome: document is refused, and the clipboard stays", ^{
+        openWith(kChrome, @[@"--args", @"--no-first-run", kGoogleDoc]);
+        selectAndCopy(@"cmd+a", @"Sample doc\n");
+        expectProofdToRefuseTheCopy();
+    });
+    check(@"Google Docs in Safari: document is refused, and the clipboard stays", ^{
+        openWith(kSafari, @[kGoogleDoc]);
+        selectAndCopy(@"cmd+a", @"Sample doc\n");
+        expectProofdToRefuseTheCopy();
+    });
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         setvbuf(stdout, NULL, _IOLBF, 0);
         screenshots = @(argv[1]);
-        NSString *page = @(argv[2]);
+        NSString *page = [@(argv[2]) stringByAppendingPathComponent:@"page.html"];
+        if ([@(argv[3]) isEqual:@"more"]) {
+            checkMoreApps([@(argv[2]) stringByAppendingPathComponent:@"workbook.xml"]);
+            return failures == 0 ? 0 : 1;
+        }
         check(@"Notes: opens past its welcome", ^{
             openWith(kNotes, @[]);
             answerFirstTimeQuestion(@"Continue", kNotes);
@@ -555,10 +652,7 @@ int main(int argc, const char **argv) {
             pasteTable();
             selectText([@"Buy milk for teh ofice\n" stringByAppendingString:kTable]);
             copyOnce();
-            NSArray *types = clipboard().types;
-            NSString *text = copiedText();
-            pressCTwiceAndExpectProofdToShow(@"Unsupported format");
-            if (![clipboard().types isEqual:types] || ![copiedText() isEqual:text]) failCase(@"  the clipboard changed");
+            expectProofdToRefuseTheCopy();
             pasteInNote();
             expectNote(@"* Buy milk for teh ofice\nName\tStatus\nTeh ofice\tReady for teh bank\n");
         });

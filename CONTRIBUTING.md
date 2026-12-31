@@ -57,8 +57,11 @@ To test Notes, TextEdit, and Safari in a macOS VM instead, run `make test-apps-s
 then `make test-apps`. This needs Apple silicon and macOS 14 or later. Setup downloads about
 27 GB and keeps 33 GB in `~/.tart`. For another version of macOS, add its
 [Tart image](https://github.com/cirruslabs/macos-image-templates) to both commands, like
-`MACOS_IMAGE=ghcr.io/cirruslabs/macos-sequoia-base:latest`. Mail, Slack, and Teams need an
+`MACOS_IMAGE=ghcr.io/cirruslabs/macos-sequoia-base:latest`. Mail, Slack, Teams, and Word need an
 account, so check those by hand.
+
+`make test-more-apps` tests Excel, VS Code, and Google Docs the same way. It downloads 1.9 GB
+into the VM each time.
 
 ## Pull requests
 

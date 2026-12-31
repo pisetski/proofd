@@ -7,7 +7,7 @@ LOGIN_AGENT := $(HOME)/Library/LaunchAgents/io.github.pisetski.proofd.plist
 CACHE_DIR := $(HOME)/Library/Caches/proofd
 LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-.PHONY: build install uninstall logs clear-logs test-apps-setup test-apps
+.PHONY: build install uninstall logs clear-logs test-apps-setup test-apps test-more-apps
 
 build:
 	cargo build --release
@@ -42,3 +42,7 @@ test-apps-setup:
 # End-to-end check in the apps of a throwaway macOS VM.
 test-apps:
 	bash macos/test-apps.sh
+
+# The same for Excel, VS Code and Google Docs. Downloads 1.9 GB each time.
+test-more-apps:
+	bash macos/test-apps.sh more

@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Proofreads in the real Notes, TextEdit and Safari of a throwaway macOS VM. A script stands in
 # for the model. This Mac's clipboard, apps and installed proofd are never touched.
-# Only "setup" downloads anything.
+# "more" downloads Excel, VS Code and Chrome into the VM and tests those instead. Apart from it,
+# only "setup" downloads anything.
 
 DEFAULT_IMAGE="ghcr.io/cirruslabs/macos-tahoe-base@sha256:f747a1980f560701c3f91ea5559371df4d12d2ff78a4b0bf34ba2d48135bb51a"
 MACOS_IMAGE="${MACOS_IMAGE:-$DEFAULT_IMAGE}"
@@ -79,7 +80,33 @@ wait_for_desktop() {
     done
 }
 
+install_more_apps() {
+    echo "Downloading Excel, VS Code and Chrome (1.9 GB) into the VM"
+    in_vm bash -euo pipefail -c '
+        cd "$(mktemp -d)"
+        curl -fsSL "https://go.microsoft.com/fwlink/?linkid=525135" -o excel.pkg
+        curl -fsSL "https://update.code.visualstudio.com/latest/darwin-arm64/stable" -o code.zip
+        curl -fsSL "https://dl.google.com/chrome/mac/universal/stable/GGRO/googlechrome.dmg" -o chrome.dmg
+
+        sudo installer -pkg excel.pkg -target / >/dev/null
+        ditto -xk code.zip /Applications
+        hdiutil attach -quiet -nobrowse -mountpoint chrome chrome.dmg
+        ditto "chrome/Google Chrome.app" "/Applications/Google Chrome.app"
+        hdiutil detach -quiet chrome
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister /Applications/*.app
+
+        # Otherwise its window comes up in front of Excel.
+        sudo rm -rf "/Library/Application Support/Microsoft/MAU2.0"
+        pkill -x "Microsoft AutoUpdate" || true
+
+        # Otherwise VS Code starts with a welcome.
+        mkdir -p "$HOME/Library/Application Support/Code/User"
+        echo "{\"chat.disableAIFeatures\": true}" >"$HOME/Library/Application Support/Code/User/settings.json"
+    '
+}
+
 run_tests() {
+    local suite="$1"
     has_clean_vm || fail "Tart or its clean macOS VM is missing. It takes about 27 GB to download; to do that, run: $(make_command test-apps-setup)"
 
     VM="proofd-test-apps-$$"
@@ -92,7 +119,7 @@ run_tests() {
     mkdir "$TMPDIR/files"
     PROOFD_BIN="$SCRIPT_DIR/tests/apps/proofd" bash "$SCRIPT_DIR/build.sh" "$TMPDIR/files" >/dev/null
     clang -fobjc-arc -framework AppKit "$SCRIPT_DIR/tests/apps/proofread_in_apps.m" -o "$TMPDIR/files/proofread_in_apps"
-    cp "$SCRIPT_DIR/tests/apps/page.html" "$TMPDIR/files"
+    cp "$SCRIPT_DIR/tests/apps/"{page.html,workbook.xml} "$TMPDIR/files"
 
     "$TART" clone "$CLEAN_VM" "$VM"
     "$TART" run "$VM" --no-graphics --no-clipboard --no-audio >"$TMPDIR/tart.log" 2>&1 &
@@ -107,10 +134,11 @@ run_tests() {
     in_vm mkdir /tmp/proofd "$SCREENSHOTS"
     tar -c -C "$TMPDIR/files" . | "$TART" exec -i "$VM" tar -x -C /tmp/proofd
     in_vm open /tmp/proofd/proofd.app
+    [[ "$suite" != more ]] || install_more_apps
 
     # Waiting for a background command, unlike running it, ends as soon as a signal comes.
     local status=0
-    in_vm /tmp/proofd/proofread_in_apps "$SCREENSHOTS" /tmp/proofd/page.html &
+    in_vm /tmp/proofd/proofread_in_apps "$SCREENSHOTS" /tmp/proofd "$suite" &
     wait $! || status=$?
     in_vm tar -c -C "$SCREENSHOTS" . | tar -x -C "$SCREENSHOTS"
     exit "$status"
@@ -118,5 +146,5 @@ run_tests() {
 
 case "${1:-}" in
     setup) set_up ;;
-    *) run_tests ;;
+    *) run_tests "${1:-}" ;;
 esac

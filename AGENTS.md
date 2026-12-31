@@ -12,7 +12,8 @@ proofd is a Rust CLI (`src/`) inside an Objective-C macOS app (`macos/`).
 
 ## Ask first
 
-- **Never run `make test-apps-setup` or `make test-apps` unless the user explicitly agrees.**
-  They test Notes, TextEdit, and Safari in a macOS VM. Setup downloads about 27 GB.
+- **Never run `make test-apps-setup`, `make test-apps`, or `make test-more-apps` unless the user
+  explicitly agrees.** They test real apps in a macOS VM. Setup downloads about 27 GB, and
+  `make test-more-apps` 1.9 GB each time.
 - Suggest `make test-apps` after a change to how copies are noticed, read, or written, before
   a release, and for a new version of macOS.
